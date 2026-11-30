@@ -1,0 +1,60 @@
+name: Model Forge checks
+
+on:
+  push:
+    branches: [feature/model-forge-autonomous]
+  pull_request:
+    branches: [build/0.3-brand-foundation]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: model-forge-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  refresh_lockfile:
+    if: github.event_name == 'push' && github.ref == 'refs/heads/feature/model-forge-autonomous'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          ref: feature/model-forge-autonomous
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm audit fix --package-lock-only
+      - name: Commit compatible lockfile updates
+        run: |
+          if git diff --quiet -- package-lock.json; then
+            echo "Package lock is already current."
+            exit 0
+          fi
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add package-lock.json
+          git commit -m "fix: refresh audited package lock"
+          git push origin HEAD:refs/heads/feature/model-forge-autonomous
+
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - run: npm audit fix --package-lock-only
+      - run: npm ci
+      - name: Summarize dependency advisories
+        run: |
+          npm audit --json > audit.json || true
+          node -e 'const a=require("./audit.json"); console.log(JSON.stringify({summary:a.metadata?.vulnerabilities,packages:Object.entries(a.vulnerabilities??{}).map(([name,v])=>({name,severity:v.severity,isDirect:v.isDirect,range:v.range,fixAvailable:v.fixAvailable}))},null,2))'
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build
