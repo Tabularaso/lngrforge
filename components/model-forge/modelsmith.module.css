@@ -60,3 +60,11 @@
 .privacyCheck input { margin-top: 0.3rem; accent-color: #db8a43; }
 .privacyCheck a { color: #efb16f; text-decoration: underline; text-underline-offset: 0.18em; }
 .contactFields > p { margin: 0; color: #c9c4bd; font-size: 0.85rem; line-height: 1.55; }
+
+
+.exportActions {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(9rem, 1fr));
+  gap: 0.6rem;
+  width: 100%;
+}
