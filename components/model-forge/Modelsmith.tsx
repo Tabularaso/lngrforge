@@ -27,6 +27,25 @@ function saveTextFile(filename: string, content: string, type: string) {
   window.setTimeout(() => URL.revokeObjectURL(url), 1000);
 }
 
+async function verifyImageFile(file: File) {
+  if (typeof createImageBitmap === "function") {
+    const bitmap = await createImageBitmap(file);
+    bitmap.close();
+    return;
+  }
+  const temporaryUrl = URL.createObjectURL(file);
+  try {
+    await new Promise<void>((resolve, reject) => {
+      const image = new window.Image();
+      image.onload = () => resolve();
+      image.onerror = () => reject(new Error("invalid_image"));
+      image.src = temporaryUrl;
+    });
+  } finally {
+    URL.revokeObjectURL(temporaryUrl);
+  }
+}
+
 export default function Modelsmith() {
   const [step, setStep] = useState(0);
   const [briefing, setBriefing] = useState<ModelBriefing>(createEmptyBriefing);
@@ -316,8 +335,8 @@ export default function Modelsmith() {
               </div>
               <div className={styles.contactFields}>
                 <span className={styles.kicker}>UNVERBINDLICHE ANFRAGE</span>
-                <label className={styles.fieldLabel} htmlFor="contact-name">Dein Name<input id="contact-name" autoComplete="name" className={styles.input} maxLength={120} value={contactName} onChange={(event) => setContactName(event.target.value)} /></label>
-                <label className={styles.fieldLabel} htmlFor="contact-email">E-Mail-Adresse<input id="contact-email" type="email" autoComplete="email" className={styles.input} maxLength={254} value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} /></label>
+                <label className={styles.fieldLabel} htmlFor="contact-name">Dein Name<input id="contact-name" autoComplete="name" className={styles.input} maxLength={120} value={contactName} onChange={(event) => { setContactName(event.target.value); inquiryReference.current = ""; clientSubmissionId.current = ""; }} /></label>
+                <label className={styles.fieldLabel} htmlFor="contact-email">E-Mail-Adresse<input id="contact-email" type="email" autoComplete="email" className={styles.input} maxLength={254} value={contactEmail} onChange={(event) => { setContactEmail(event.target.value); inquiryReference.current = ""; clientSubmissionId.current = ""; }} /></label>
                 <label className={styles.privacyCheck}><input type="checkbox" checked={privacyAcknowledged} onChange={(event) => setPrivacyAcknowledged(event.target.checked)} /><span>Ich habe die <a href="/datenschutz" target="_blank" rel="noreferrer">Datenschutzhinweise</a> zur Kenntnis genommen. Dieser lokale Test versendet keine Anfrage.</span></label>
                 <p>Referenzbilder bleiben auf deinem Gerät. Der lokale Test prüft nur das Briefing und Bild-Metadaten. Eine echte, sichere Übermittlung ist noch nicht eingerichtet.</p>
               </div>
