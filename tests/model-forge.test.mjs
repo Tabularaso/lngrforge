@@ -40,3 +40,18 @@ test("owner export marks itself as a local draft and excludes image bytes", () =
   assert.equal(result.customerBriefing.referenceImages[0].name, "idee.webp");
   assert.equal("bytes" in result.customerBriefing.referenceImages[0], false);
 });
+
+
+test("both delivery requires a format and quantity stays within range", () => {
+  const briefing = { ...createEmptyBriefing(), description: "Hundebüste ungefähr 20 cm hoch", delivery: "both", formats: [], quantity: "1" };
+  assert.ok(validateBriefing(briefing, true).some((error) => error.includes("Dateiformat")));
+  briefing.formats = ["GLB"];
+  assert.equal(validateBriefing(briefing, true).length, 0);
+  briefing.quantity = "0";
+  assert.ok(validateBriefing(briefing, true).some((error) => error.includes("Stückzahl")));
+});
+
+test("description extracts size to prefill the editable brief", () => {
+  const result = analyzeDescription("Eine Hundebüste, 20 cm hoch");
+  assert.equal(result.inferredDimensions, "20 cm");
+});
