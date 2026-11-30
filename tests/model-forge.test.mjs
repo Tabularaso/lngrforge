@@ -11,14 +11,14 @@ test("briefing requires a description, delivery and rights confirmation", () => 
 });
 
 test("digital delivery requires at least one desired format", () => {
-  const briefing = { ...createEmptyBriefing(), description: "Eine B�ste mit feinem Mantel", delivery: "digital" };
+  const briefing = { ...createEmptyBriefing(), description: "Eine Büste mit feinem Mantel", delivery: "digital" };
   assert.ok(validateBriefing(briefing, true).some((error) => error.includes("Dateiformat")));
   briefing.formats = ["STL"];
   assert.equal(validateBriefing(briefing, true).length, 0);
 });
 
 test("description helper recognizes a category and asks only for missing context", () => {
-  const result = analyzeDescription("Eine Fantasyfigur, ungef�hr 18 cm gro�");
+  const result = analyzeDescription("Eine Fantasyfigur, ungefähr 18 cm groß");
   assert.equal(result.category, "Figur");
   assert.equal(result.prompts.length, 1);
   assert.match(result.prompts[0], /Pose/);
@@ -40,4 +40,3 @@ test("owner export marks itself as a local draft and excludes image bytes", () =
   assert.equal(result.customerBriefing.referenceImages[0].name, "idee.webp");
   assert.equal("bytes" in result.customerBriefing.referenceImages[0], false);
 });
-

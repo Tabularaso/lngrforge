@@ -29,4 +29,3 @@ export function validateBriefing(briefing: ModelBriefing, rightsConfirmed?: bool
 export function detectImageType(bytes: Uint8Array): string;
 export function validateReferenceImage(input?: { name?: string; size?: number; bytes?: Uint8Array }): { ok: boolean; error?: string; mimeType?: string };
 export function buildInquiryExport(briefing: ModelBriefing, rightsConfirmed: boolean, now?: Date, reference?: string): Record<string, unknown>;
-
