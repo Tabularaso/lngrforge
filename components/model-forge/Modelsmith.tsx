@@ -31,6 +31,13 @@ export default function Modelsmith() {
   const [step, setStep] = useState(0);
   const [briefing, setBriefing] = useState<ModelBriefing>(createEmptyBriefing);
   const [rightsConfirmed, setRightsConfirmed] = useState(false);
+  const [contactName, setContactName] = useState("");
+  const [contactEmail, setContactEmail] = useState("");
+  const [privacyAcknowledged, setPrivacyAcknowledged] = useState(false);
+  const [submitting, setSubmitting] = useState(false);
+  const inquiryReference = useRef("");
+  const clientSubmissionId = useRef("");
+  const pendingFileCount = useRef(0);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
   const [dragging, setDragging] = useState(false);
@@ -42,8 +49,16 @@ export default function Modelsmith() {
 
   function update<K extends keyof ModelBriefing>(key: K, value: ModelBriefing[K]) {
     setBriefing((current) => ({ ...current, [key]: value }));
+    inquiryReference.current = "";
+    clientSubmissionId.current = "";
+    if (key === "description" || key === "referenceImages") setRightsConfirmed(false);
     setError("");
     setNotice("");
+  }
+
+  function ensureInquiryReference() {
+    if (!inquiryReference.current) inquiryReference.current = `LFG-3D-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    return inquiryReference.current;
   }
 
   function toggleFormat(format: string) {
@@ -56,11 +71,12 @@ export default function Modelsmith() {
   async function addFiles(fileList: FileList | File[]) {
     const files = Array.from(fileList);
     if (!files.length) return;
-    const remaining = MAX_REFERENCE_IMAGES - briefing.referenceImages.length;
+    const remaining = MAX_REFERENCE_IMAGES - briefing.referenceImages.length - pendingFileCount.current;
     if (files.length > remaining) {
       setError(`Du kannst insgesamt höchstens ${MAX_REFERENCE_IMAGES} Bilder auswählen.`);
       return;
     }
+    pendingFileCount.current += files.length;
     const additions: ReferenceImage[] = [];
     for (const file of files) {
       if (file.size > MAX_REFERENCE_BYTES) {
@@ -80,8 +96,12 @@ export default function Modelsmith() {
         setError(`${file.name}: Das Bild konnte nicht geprüft werden.`);
       }
     }
+    pendingFileCount.current = Math.max(0, pendingFileCount.current - files.length);
     if (additions.length) {
       setBriefing((current) => ({ ...current, referenceImages: [...current.referenceImages, ...additions] }));
+      inquiryReference.current = "";
+      clientSubmissionId.current = "";
+      setRightsConfirmed(false);
       setNotice(`${additions.length} ${additions.length === 1 ? "Bild wird" : "Bilder werden"} nur in dieser Sitzung lokal angezeigt.`);
     }
     if (fileInput.current) fileInput.current.value = "";
@@ -110,16 +130,54 @@ export default function Modelsmith() {
     if (step === 0) {
       if (!briefing.description.trim()) { setError("Erzähl dem Modelsmith kurz, was du dir vorstellst."); return; }
       if (!briefing.delivery) { setError("Wähle zuerst, in welcher Form du dein Modell anfragen möchtest."); return; }
-      if (briefing.delivery === "digital" && !briefing.formats.length) { setError("Wähle mindestens ein gewünschtes Dateiformat."); return; }
+      if ((briefing.delivery === "digital" || briefing.delivery === "both") && !briefing.formats.length) { setError("Wähle mindestens ein gewünschtes Dateiformat."); return; }
     }
     setError("");
     setStep((current) => Math.min(current + 1, steps.length - 1));
   }
 
+  async function submitInquiry() {
+    const errors = validateBriefing(briefing, rightsConfirmed);
+    if (errors.length) { setError(errors.join(" ")); return; }
+    if (contactName.trim().length < 2) { setError("Bitte gib deinen Namen an."); return; }
+    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail.trim())) { setError("Bitte gib eine gültige E-Mail-Adresse an."); return; }
+    if (!privacyAcknowledged) { setError("Bitte bestätige die Kenntnisnahme der Datenschutzhinweise."); return; }
+    if (!clientSubmissionId.current) clientSubmissionId.current = crypto.randomUUID();
+    setSubmitting(true);
+    setError("");
+    setNotice("");
+    try {
+      const response = await fetch("/api/3d-forge/inquiries", {
+        method: "POST",
+        headers: { "content-type": "application/json" },
+        body: JSON.stringify({
+          clientSubmissionId: clientSubmissionId.current,
+          contactName,
+          contactEmail,
+          rightsConfirmed,
+          privacyAcknowledged,
+          briefing: { ...briefing, referenceImages: briefing.referenceImages.map(({ name, size, type }) => ({ name, size, type })) },
+        }),
+      });
+      const result = await response.json();
+      if (!response.ok || result.mode !== "local_test_only" || result.accepted !== true) {
+        setError(result.message || "Der lokale Testeingang ist nicht verfügbar. Es wurde nichts übermittelt.");
+        return;
+      }
+      setNotice(`Testlauf ${result.inquiryReference}: lokal geprüft. Das ist keine echte Anfrage; es wurde nichts an LNGR-FORGE gesendet und nichts gespeichert.`);
+      inquiryReference.current = "";
+      clientSubmissionId.current = "";
+    } catch {
+      setError("Der Testeingang ist nicht erreichbar. Es wurde nichts übermittelt.");
+    } finally {
+      setSubmitting(false);
+    }
+  }
+
   function download(kind: "json" | "summary") {
     const errors = validateBriefing(briefing, rightsConfirmed);
     if (errors.length) { setError(errors.join(" ")); return; }
-    const reference = `LFG-3D-${new Date().toISOString().slice(0, 10).replaceAll("-", "")}-${crypto.randomUUID().slice(0, 6).toUpperCase()}`;
+    const reference = ensureInquiryReference();
     const payload = buildInquiryExport(briefing, rightsConfirmed, new Date(), reference);
     if (kind === "json") {
       saveTextFile(`${reference.toLowerCase()}-briefing.json`, JSON.stringify(payload, null, 2), "application/json;charset=utf-8");
@@ -256,6 +314,13 @@ export default function Modelsmith() {
                 <ReviewRow label="Referenzen" value={briefing.referenceImages.length ? `${briefing.referenceImages.length} Bild${briefing.referenceImages.length === 1 ? "" : "er"}: ${briefing.referenceImages.map((image) => image.name).join(", ")}` : "Keine Bilder ausgewählt"} onEdit={() => setStep(2)} />
                 {briefing.notes && <ReviewRow label="Weitere Hinweise" value={briefing.notes} onEdit={() => setStep(1)} />}
               </div>
+              <div className={styles.contactFields}>
+                <span className={styles.kicker}>UNVERBINDLICHE ANFRAGE</span>
+                <label className={styles.fieldLabel} htmlFor="contact-name">Dein Name<input id="contact-name" autoComplete="name" className={styles.input} maxLength={120} value={contactName} onChange={(event) => setContactName(event.target.value)} /></label>
+                <label className={styles.fieldLabel} htmlFor="contact-email">E-Mail-Adresse<input id="contact-email" type="email" autoComplete="email" className={styles.input} maxLength={254} value={contactEmail} onChange={(event) => setContactEmail(event.target.value)} /></label>
+                <label className={styles.privacyCheck}><input type="checkbox" checked={privacyAcknowledged} onChange={(event) => setPrivacyAcknowledged(event.target.checked)} /><span>Ich habe die <a href="/datenschutz" target="_blank" rel="noreferrer">Datenschutzhinweise</a> zur Kenntnis genommen. Dieser lokale Test versendet keine Anfrage.</span></label>
+                <p>Referenzbilder bleiben auf deinem Gerät. Der lokale Test prüft nur das Briefing und Bild-Metadaten. Eine echte, sichere Übermittlung ist noch nicht eingerichtet.</p>
+              </div>
               <div className={styles.rightsCheck}><label><input type="checkbox" checked={rightsConfirmed} onChange={(event) => { setRightsConfirmed(event.target.checked); setError(""); }} /><span className={styles.checkVisual} /><span>Ich bestätige, dass ich die erforderlichen Rechte an meinen Referenzbildern und Designs besitze und notwendige Einwilligungen eingeholt habe. <strong>Pflicht für den Briefing-Export.</strong></span></label>
                 <p>Eine spätere Auftragsbearbeitung kann die manuelle Verarbeitung ausgewählter Inhalte über externe Modelldienste wie Tripo umfassen. Das geschieht hier noch nicht. Vor einer verbindlichen Übermittlung müssen Datenschutz und Auftrag separat geklärt werden.</p>
               </div>
@@ -267,7 +332,7 @@ export default function Modelsmith() {
           {notice && <p className={styles.noticeMessage} role="status">{notice}</p>}
           <div className={styles.dialogFooter}>
             <button type="button" className={styles.backButton} onClick={() => { setError(""); setNotice(""); setStep((current) => Math.max(current - 1, 0)); }} disabled={step === 0}><span aria-hidden="true">←</span> Zurück</button>
-            {step < steps.length - 1 ? <button type="button" className={styles.primaryButton} onClick={next}>Weiter <span aria-hidden="true">→</span></button> : <div className={styles.exportActions}><button type="button" className={styles.secondaryButton} onClick={() => download("summary")} disabled={!rightsConfirmed}>Zusammenfassung .txt</button><button type="button" className={styles.primaryButton} onClick={() => download("json")} disabled={!rightsConfirmed}>Briefing .json <span aria-hidden="true">↓</span></button></div>}
+            {step < steps.length - 1 ? <button type="button" className={styles.primaryButton} onClick={next}>Weiter <span aria-hidden="true">→</span></button> : <div className={styles.exportActions}><button type="button" className={styles.secondaryButton} onClick={() => download("summary")} disabled={!rightsConfirmed}>Zusammenfassung .txt</button><button type="button" className={styles.secondaryButton} onClick={() => download("json")} disabled={!rightsConfirmed}>Briefing .json <span aria-hidden="true">↓</span></button><button type="button" className={styles.primaryButton} onClick={() => void submitInquiry()} disabled={!rightsConfirmed || !privacyAcknowledged || submitting}>{submitting ? "Prüfe lokal …" : "Lokal testen"}</button></div>}
           </div>
           {step === 3 && <p className={styles.footerStatus}>LOKALER ENTWURF <span>·</span> KEIN VERSAND <span>·</span> KEIN ANGEBOT</p>}
         </div>
