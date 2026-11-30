@@ -140,7 +140,7 @@ export default function Modelsmith() {
     const errors = validateBriefing(briefing, rightsConfirmed);
     if (errors.length) { setError(errors.join(" ")); return; }
     if (contactName.trim().length < 2) { setError("Bitte gib deinen Namen an."); return; }
-    if (!/^[^\\s@]+@[^\\s@]+\\.[^\\s@]+$/.test(contactEmail.trim())) { setError("Bitte gib eine gültige E-Mail-Adresse an."); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(contactEmail.trim())) { setError("Bitte gib eine gültige E-Mail-Adresse an."); return; }
     if (!privacyAcknowledged) { setError("Bitte bestätige die Kenntnisnahme der Datenschutzhinweise."); return; }
     if (!clientSubmissionId.current) clientSubmissionId.current = crypto.randomUUID();
     setSubmitting(true);
@@ -250,7 +250,7 @@ export default function Modelsmith() {
             {step === 0 && <div className={styles.stepContent}>
               <p className={styles.dialogLine}><span className={styles.speaker}>MODELLSCHMIED</span> Was soll unter meinen Händen Form annehmen?</p>
               <label className={styles.fieldLabel} htmlFor="model-description">Beschreib deine Idee <span>Pflichtfeld</span></label>
-              <textarea id="model-description" className={styles.textarea} rows={5} maxLength={3000} placeholder="Zum Beispiel: Eine etwa 15 cm große Fantasy-Büste mit verwitterter Rüstung …" value={briefing.description} onChange={(event) => update("description", event.target.value)} />
+              <textarea id="model-description" className={styles.textarea} rows={5} maxLength={3000} placeholder="Zum Beispiel: Eine etwa 15 cm große Fantasy-Büste mit verwitterter Rüstung …" value={briefing.description} onChange={(event) => { const text = event.target.value; update("description", text); const found = analyzeDescription(text); if (!briefing.category && found.category) update("category", found.category === "Dekoration" ? "Dekorationsobjekt" : found.category); if (!briefing.dimensions && found.inferredDimensions) update("dimensions", found.inferredDimensions); }} />
               <div className={styles.fieldMeta}><span>Freitext · bis 3.000 Zeichen</span><span>{briefing.description.length}/3000</span></div>
               {briefing.description.trim().length > 0 && <div className={styles.promptBox} aria-live="polite">
                 <span className={styles.promptIcon} aria-hidden="true">✦</span>
