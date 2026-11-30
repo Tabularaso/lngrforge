@@ -19,9 +19,9 @@ export default function Services() {
           <article className="service-card service-card--engineering">
             <div className="card-topline"><span className="mono">E / 02</span><span className="status-tag status-tag--quiet">Weiteres Markenfeld</span></div>
             <div className="engineering-mark" aria-hidden="true"><span /><span /><span /></div>
-            <p className="eyebrow">ENGINEERING & DIGITAL CREATION</p><h3>Gedanken werden<br />greifbar.</h3>
-            <p>Raum für CAD, 3D-Design sowie technische und digitale Kreativleistungen. Dieses Markenfeld wird schrittweise ausgestaltet.</p>
-            <p className="availability-note">Noch kein verbindliches Buchungsangebot.</p>
+            <p className="eyebrow">3D FORGE · THE MODELSMITH</p><h3>Gedanken werden<br />greifbar.</h3>
+            <p>Individuelle digitale Modelle und 3D-Druckideen. Der Modelsmith hilft, Wünsche strukturiert als unverbindliches Briefing festzuhalten.</p>
+            <Link className="text-link" href="/3d-forge">3D Forge entdecken <Arrow diagonal /></Link>
           </article>
         </div>
       </div>

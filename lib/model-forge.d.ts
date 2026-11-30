@@ -1,0 +1,32 @@
+export type DeliveryType = "digital" | "physical" | "both";
+export type CommercialUse = "yes" | "no" | "undecided";
+export type ReferenceImage = { name: string; size: number; type: string; previewUrl?: string };
+export type ModelBriefing = {
+  projectTitle: string;
+  description: string;
+  category: string;
+  style: string;
+  usage: string;
+  delivery: DeliveryType | "";
+  formats: string[];
+  dimensions: string;
+  detailLevel: string;
+  pose: string;
+  colors: string;
+  material: string;
+  quantity: string;
+  commercialUse: CommercialUse;
+  notes: string;
+  referenceImages: ReferenceImage[];
+};
+export const MAX_REFERENCE_IMAGES: number;
+export const MAX_REFERENCE_BYTES: number;
+export const ORDER_STATUSES: readonly string[];
+export const PRICING_FACTORS: readonly string[];
+export function createEmptyBriefing(): ModelBriefing;
+export function analyzeDescription(text?: string): { category: string; prompts: string[]; hasUsefulDescription: boolean };
+export function validateBriefing(briefing: ModelBriefing, rightsConfirmed?: boolean): string[];
+export function detectImageType(bytes: Uint8Array): string;
+export function validateReferenceImage(input?: { name?: string; size?: number; bytes?: Uint8Array }): { ok: boolean; error?: string; mimeType?: string };
+export function buildInquiryExport(briefing: ModelBriefing, rightsConfirmed: boolean, now?: Date, reference?: string): Record<string, unknown>;
+
