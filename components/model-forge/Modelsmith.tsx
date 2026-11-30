@@ -108,6 +108,7 @@ export default function Modelsmith() {
           setError(`${file.name}: ${validation.error}`);
           continue;
         }
+        await verifyImageFile(file);
         const previewUrl = URL.createObjectURL(file);
         previewUrls.current.add(previewUrl);
         additions.push({ name: file.name.replace(/[\\/\0-\x1f]/g, "_").slice(0, 120), size: file.size, type: validation.mimeType ?? "", previewUrl });
