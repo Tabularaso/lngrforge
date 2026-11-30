@@ -24,7 +24,7 @@ export const MAX_REFERENCE_BYTES: number;
 export const ORDER_STATUSES: readonly string[];
 export const PRICING_FACTORS: readonly string[];
 export function createEmptyBriefing(): ModelBriefing;
-export function analyzeDescription(text?: string): { category: string; prompts: string[]; hasUsefulDescription: boolean };
+export function analyzeDescription(text?: string): { category: string; inferredDimensions: string; prompts: string[]; hasUsefulDescription: boolean };
 export function validateBriefing(briefing: ModelBriefing, rightsConfirmed?: boolean): string[];
 export function detectImageType(bytes: Uint8Array): string;
 export function validateReferenceImage(input?: { name?: string; size?: number; bytes?: Uint8Array }): { ok: boolean; error?: string; mimeType?: string };
