@@ -37,3 +37,26 @@
 @media(max-width:900px){.workbenchGrid{grid-template-columns:1fr;gap:24px}.masterPanel{position:relative;top:auto;display:grid;grid-template-columns:160px 1fr;column-gap:23px;align-items:center}.emblem{grid-row:span 4;width:150px;margin:0}.masterKicker{align-self:end;margin-top:12px}.masterPanel h2{font-size:35px}.masterIntro{align-self:start;margin:8px 0 12px;font-size:12px}.masterRule,.ruleNote{grid-column:1/-1}.masterRule{margin-top:12px}.ruleNote{margin-bottom:3px}}
 @media(max-width:620px){.workbench{padding:19px 14px;border-radius:10px}.workbenchTop{align-items:flex-start;flex-direction:column;gap:7px;margin-bottom:19px}.sessionLabel{font-size:8px}.workbenchGrid{gap:20px}.masterPanel{grid-template-columns:112px 1fr;column-gap:14px;padding-top:0}.emblem{width:106px}.masterKicker{font-size:8px}.masterPanel h2{font-size:30px}.masterIntro{font-size:11px;line-height:1.6}.masterRule{font-size:7px}.ruleNote{font-size:10px}.dialogPanel{padding:17px 13px}.progressHead h3{font-size:22px}.stepLabels{gap:3px;margin-bottom:18px}.stepLabels li{flex-direction:column;align-items:flex-start;gap:4px;font-size:8px}.stepLabels li>span{width:19px;height:19px}.dialogBody{min-height:270px}.dialogLine{padding:12px;font-size:12px}.choiceGrid{grid-template-columns:1fr}.choiceCard{min-height:56px;align-items:center}.choiceCard strong{font-size:11px}.formGrid{grid-template-columns:1fr;gap:0}.fullWidth{grid-column:auto}.dropzone{min-height:210px;padding:18px}.imageGrid{grid-template-columns:repeat(2,minmax(0,1fr))}.reviewCard{padding:12px}.reviewRow{grid-template-columns:1fr auto;gap:5px 8px}.reviewLabel{grid-column:1/-1;font-size:8px}.reviewValue{font-size:10px}.reviewRow .editLink{grid-column:2;grid-row:2}.rightsCheck{padding:12px}.rightsCheck>p{margin-left:0}.dialogFooter{align-items:flex-end}.dialogFooter .primaryButton,.dialogFooter .secondaryButton{min-height:39px;padding:9px 10px;font-size:10px}.exportActions{gap:6px}.footerStatus{font-size:7px}}
 @media(prefers-reduced-motion:reduce){.stepContent{animation:none}.progressTrack>span{transition:none}}
+
+
+.contactFields {
+  display: grid;
+  gap: 1rem;
+  margin: 1.5rem 0;
+  padding: 1.25rem;
+  border: 1px solid rgba(220, 136, 62, 0.28);
+  border-radius: 0.85rem;
+  background: rgba(15, 17, 22, 0.55);
+}
+
+.privacyCheck {
+  display: flex;
+  align-items: flex-start;
+  gap: 0.7rem;
+  font-size: 0.9rem;
+  line-height: 1.5;
+}
+
+.privacyCheck input { margin-top: 0.3rem; accent-color: #db8a43; }
+.privacyCheck a { color: #efb16f; text-decoration: underline; text-underline-offset: 0.18em; }
+.contactFields > p { margin: 0; color: #c9c4bd; font-size: 0.85rem; line-height: 1.55; }
