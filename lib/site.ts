@@ -10,7 +10,7 @@ export const site = {
 
 export const navigation = [
   { href: "/#services", label: "Leistungen" },
-  { href: "/#music", label: "Music Forge" },
+  { href: "/music-forge", label: "Music Forge" },
   { href: "/3d-forge", label: "3D Forge" },
   { href: "/#projects", label: "Einblicke" },
   { href: "/#about", label: "Das Studio" },
