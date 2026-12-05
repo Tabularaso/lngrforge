@@ -1,0 +1,65 @@
+.requestForm { width: 100%; padding: clamp(24px, 4vw, 52px); border: 1px solid #554433; border-radius: 12px; background: linear-gradient(145deg, #1a1b16, #12130f); box-shadow: 0 24px 70px #0005; color: #eee9dd; }
+.formIntro { display: flex; justify-content: space-between; gap: 30px; align-items: baseline; margin-bottom: 30px; padding-bottom: 20px; border-bottom: 1px solid #3c3930; }
+.formIntro > span,.uploadTitle > div > span { color: #df9454; font-family: var(--font-geist-mono), monospace; font-size: 11px; letter-spacing: .12em; }
+.formIntro p { max-width: 590px; margin: 0; color: #c1bdaf; font-size: 16px; line-height: 1.65; }
+.field { display: grid; gap: 10px; margin: 0 0 22px; color: #f0ebdf; font-size: 16px; font-weight: 600; }
+.field textarea,.field input { width: 100%; border: 1px solid #514b3d; border-radius: 7px; background: #10110e; color: #f5f0e5; padding: 14px 16px; font: inherit; font-size: 16px; font-weight: 400; line-height: 1.6; }
+.field textarea { min-height: 135px; resize: vertical; }
+.field textarea::placeholder,.field input::placeholder { color: #878477; }
+.field textarea:focus,.field input:focus { outline: 2px solid #d78342; outline-offset: 2px; }
+.helper,.optional { color: #a5a394; font-size: 13px; font-weight: 400; }
+.optional { margin-left: 8px; }
+.deliveryField { padding: 0; margin: 25px 0; border: 0; }
+.deliveryField legend { margin-bottom: 13px; color: #f0ebdf; font-size: 16px; font-weight: 600; }
+.deliveryChoices { display: grid; grid-template-columns: repeat(3,minmax(0,1fr)); gap: 12px; }
+.deliveryChoices label { position: relative; display: flex; align-items: center; min-height: 62px; padding: 13px 15px; border: 1px solid #514b3d; border-radius: 7px; background: #151611; color: #d8d1c3; cursor: pointer; font-size: 14px; line-height: 1.4; }
+.deliveryChoices label:has(input:checked) { border-color: #df8740; background: #2a1e13; color: #fff3e5; }
+.deliveryChoices input { width: 17px; height: 17px; margin: 0 11px 0 0; accent-color: #e4863e; }
+.uploadSection { margin: 40px 0; padding: 28px 0 4px; border-top: 1px solid #3c3930; }
+.uploadTitle { display: flex; justify-content: space-between; gap: 24px; align-items: end; margin-bottom: 18px; }
+.uploadTitle h3,.contactFields h3 { margin: 8px 0 0; color: #f4eddf; font-size: clamp(21px,2.4vw,27px); letter-spacing: -.025em; }
+.uploadTitle > p { max-width: 440px; margin: 0; color: #b7b3a5; font-size: 14px; line-height: 1.65; }
+.dropzone { display: grid; justify-items: center; gap: 11px; padding: 33px 24px; border: 1px dashed #9b704d; border-radius: 8px; background: radial-gradient(ellipse at center,#3b281a66,transparent 72%),#151611; text-align: center; }
+.dropzoneActive { border-color: #ff9a4c; background-color: #291d12; }
+.dropzone > strong { color: #f4e8d7; font-size: 18px; }
+.dropzone > span { color: #b6b09f; font-size: 14px; line-height: 1.55; }
+.dropzone > button,.downloadButton { min-height: 45px; padding: 10px 17px; border: 1px solid #73604b; border-radius: 5px; background: #29261e; color: #f3e8d8; font: inherit; font-size: 14px; cursor: pointer; }
+.dropzone > button:hover,.downloadButton:hover { border-color: #e38843; background: #34271a; }
+.dropzone > button:disabled { opacity: .5; cursor: not-allowed; }
+.uploadNote { margin: 12px 0 0; color: #a9a594; font-size: 13px; line-height: 1.55; }
+.visuallyHidden { position: absolute; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0,0,0,0); white-space: nowrap; border: 0; }
+.imageGrid { display: grid; grid-template-columns: repeat(auto-fill,minmax(145px,1fr)); gap: 13px; padding: 0; margin: 18px 0 0; list-style: none; }
+.imageGrid li { position: relative; display: grid; gap: 7px; min-width: 0; padding: 8px; border: 1px solid #4a463b; border-radius: 6px; background: #12130f; color: #ddd6c9; font-size: 13px; }
+.previewImage { position: relative; aspect-ratio: 4/3; overflow: hidden; border-radius: 3px; background: #22231d; }
+.previewImage img { object-fit: cover; }
+.imageGrid li > span { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.imageGrid li > button { justify-self: start; padding: 3px 0; border: 0; background: transparent; color: #e6a16c; font: inherit; font-size: 12px; text-decoration: underline; cursor: pointer; }
+.contactFields { padding: 27px 0; border-top: 1px solid #3c3930; }
+.contactGrid { display: grid; grid-template-columns: repeat(2,minmax(0,1fr)); gap: 18px; margin-top: 22px; }
+.contactGrid .field { margin-bottom: 4px; }
+.consents { display: grid; gap: 13px; margin: 18px 0; }
+.consents label { display: grid; grid-template-columns: 19px 1fr; gap: 11px; align-items: start; color: #c4beaf; font-size: 14px; line-height: 1.6; }
+.consents input { width: 17px; height: 17px; margin-top: 2px; accent-color: #e4863e; }
+.consents a { color: #f1b375; text-decoration: underline; text-underline-offset: 3px; }
+.formFootnote { margin: 25px 0; padding: 17px 19px; border-left: 2px solid #d47d3e; background: #201b14; color: #c7c0b0; font-size: 14px; line-height: 1.7; }
+.formFootnote strong { color: #f2bf8c; }
+.error,.notice { padding: 13px 15px; border-radius: 5px; font-size: 14px; line-height: 1.6; }
+.error { border: 1px solid #813c2e; background: #321d18; color: #ffc0ad; }
+.notice { border: 1px solid #536044; background: #20261b; color: #d1dfbd; }
+.actions { display: flex; justify-content: flex-end; gap: 12px; margin-top: 22px; }
+.submitButton { display: inline-flex; align-items: center; justify-content: center; gap: 12px; min-height: 49px; padding: 12px 20px; border: 1px solid #f1a064; border-radius: 5px; background: linear-gradient(135deg,#ef9a52,#c6632f); color: #20150d; font: inherit; font-size: 15px; font-weight: 700; cursor: pointer; }
+.submitButton:hover { background: linear-gradient(135deg,#ffb677,#df7540); }
+.localNotice { margin: 17px 0 0; color: #969384; font-family: var(--font-geist-mono),monospace; font-size: 10px; letter-spacing: .1em; text-align: right; }
+@media(max-width:720px) {
+  .requestForm { padding: 21px 17px; border-radius: 9px; }
+  .formIntro,.uploadTitle { display: grid; gap: 10px; }
+  .formIntro p { font-size: 15px; }
+  .deliveryChoices { grid-template-columns: 1fr; }
+  .deliveryChoices label { min-height: 52px; }
+  .contactGrid { grid-template-columns: 1fr; gap: 0; }
+  .uploadSection { margin: 30px 0; padding-top: 23px; }
+  .dropzone { padding: 27px 15px; }
+  .actions { flex-direction: column-reverse; }
+  .actions button { width: 100%; }
+  .localNotice { text-align: center; line-height: 1.65; }
+}

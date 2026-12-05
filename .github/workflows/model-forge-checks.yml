@@ -1,0 +1,34 @@
+name: Forge unification checks
+
+on:
+  push:
+    branches: [feature/forge-unification]
+  pull_request:
+    branches: [build/0.3-brand-foundation]
+
+permissions:
+  contents: read
+
+concurrency:
+  group: forge-unification-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  validate:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+      - name: Install committed dependency lockfile unchanged
+        run: npm ci
+      - name: Audit committed dependency tree
+        run: |
+          npm audit --json > audit.json
+          node -e 'const a=require("./audit.json"); console.log(JSON.stringify(a.metadata?.vulnerabilities,null,2)); if ((a.metadata?.vulnerabilities?.total ?? 0) > 0) process.exit(1)'
+      - run: npm run typecheck
+      - run: npm run lint
+      - run: npm test
+      - run: npm run build

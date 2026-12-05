@@ -1,0 +1,2 @@
+# Preserve the real provider response byte-for-byte across checkouts.
+tests/fixtures/senkuu-05a7-provider-response.json -text

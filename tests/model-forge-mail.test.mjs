@@ -1,0 +1,53 @@
+import test from "node:test";
+import assert from "node:assert/strict";
+import {
+  buildInquiryMessage,
+  createInquiryRateLimiter,
+  createInquiryTransport,
+  MailConfigurationError,
+  MailDeliveryError,
+  sendInquiryWithTransport,
+} from "../lib/model-forge-mail.mjs";
+
+const inquiry = {
+  requestId: "87a3ef56-041c-4c8f-a189-5c0ca8a7f2ab",
+  reference: "LFG-3D-20261204-87A3EF",
+  createdAt: "2026-12-04T12:00:00.000Z",
+  name: "Testkunde",
+  email: "kunde@example.test",
+  description: "Eine kleine Büste als synthetischer Testfall.",
+  delivery: "both",
+  dimensions: "15 cm",
+  references: [{ name: "portrait.jpg", mimeType: "image/jpeg", bytes: new Uint8Array([0xff, 0xd8, 0xff, 0]) }],
+  from: "hello@lngr-forge.de",
+};
+
+test("mail message contains the briefing, reply address and image attachment", () => {
+  const message = buildInquiryMessage(inquiry);
+  assert.equal(message.to, "hello@lngr-forge.de");
+  assert.equal(message.replyTo, inquiry.email);
+  assert.match(message.text, /Eine kleine Büste/);
+  assert.match(message.text, /Digitales Modell und physischer 3D-Druck/);
+  assert.equal(message.attachments[0].filename, "portrait.jpg");
+  assert.deepEqual([...message.attachments[0].content], [...inquiry.references[0].bytes]);
+});
+
+test("success is returned only when the recipient is accepted by the transport", async () => {
+  const transport = { sendMail: async (message) => ({ accepted: [message.to] }) };
+  const result = await sendInquiryWithTransport(inquiry, transport);
+  assert.deepEqual(result, { reference: inquiry.reference, accepted: true });
+});
+
+test("SMTP rejection and missing configuration are errors", async () => {
+  await assert.rejects(() => sendInquiryWithTransport(inquiry, { sendMail: async () => ({ accepted: [], rejected: [inquiry.to] }) }), MailDeliveryError);
+  assert.throws(() => createInquiryTransport({}), MailConfigurationError);
+});
+
+test("the basic limiter allows three attempts and then applies its window", () => {
+  const allow = createInquiryRateLimiter({ limit: 3, windowMs: 1000 });
+  assert.equal(allow("client", 100), true);
+  assert.equal(allow("client", 200), true);
+  assert.equal(allow("client", 300), true);
+  assert.equal(allow("client", 400), false);
+  assert.equal(allow("client", 1200), true);
+});
