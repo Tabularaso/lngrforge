@@ -1,5 +1,5 @@
 import { createHash, randomUUID } from "node:crypto";
-import { createInquiryRateLimiter, MailConfigurationError, sendSongInquiry } from "@/lib/model-forge-mail.mjs";
+import { createInquiryRateLimiter, MailConfigurationError, logMailDeliveryFailure, sendSongInquiry } from "@/lib/model-forge-mail.mjs";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -67,7 +67,7 @@ export async function POST(request: Request) {
     return response("Anfrage angenommen.", 200, { reference: result.reference });
   } catch (error) {
     if (error instanceof MailConfigurationError) return response("Der Anfrageversand ist momentan nicht verfügbar. Deine Angaben bleiben im Formular erhalten.", 503);
-    console.error("Song inquiry delivery failed", error instanceof Error ? error.name : "unknown_error");
+    logMailDeliveryFailure("song", error);
     return response("Deine Anfrage konnte gerade nicht übermittelt werden. Deine Angaben bleiben erhalten.", 502);
   }
 }
