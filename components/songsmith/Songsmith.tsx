@@ -17,21 +17,39 @@ export default function Songsmith() {
   const [contact, setContact] = useState({ name: "", email: "" });
   const [rights, setRights] = useState(false);
   const [privacy, setPrivacy] = useState(false);
+  const [aiConsent, setAiConsent] = useState(false);
+  const [chatBusy, setChatBusy] = useState(false);
+  const [modeNotice, setModeNotice] = useState("Regelbasierter Demo-Modus. Es wird keine KI-Anfrage gesendet.");
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [success, setSuccess] = useState("");
 
-  function converse(action: "chat" | "generate", text: string) {
+  async function converse(action: "chat" | "generate", text: string) {
     setError("");
+    setChatBusy(true);
     try {
-      const turn = conversationalTurn(snapshot, history, text, "de", action, pending);
-      setSnapshot(turn.snapshot);
-      setHistory((previous) => [...previous, ...(action === "chat" ? [{ role: "user" as const, content: text }] : []), { role: "assistant" as const, content: turn.reply }].slice(-24));
-      setPending(turn.nextField);
+      let nextTurn: { snapshot: Snapshot; reply: string; nextField: Field | null; mode?: string; notice?: string };
+      if (aiConsent) {
+        const response = await fetch("/api/songsmith", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...snapshot, message: text, history, nextField: pending, aiConsent, action }) });
+        if (!response.ok) throw new Error("AI_UNAVAILABLE");
+        const result = await response.json();
+        nextTurn = result.snapshot ? result : { snapshot: { briefing: result.briefing, artifacts: result.artifacts, ...(snapshot.production ? { production: snapshot.production } : {}) }, reply: result.reply, nextField: result.nextField, mode: result.mode, notice: result.notice };
+      } else nextTurn = conversationalTurn(snapshot, history, text, "de", action, pending);
+      setSnapshot(nextTurn.snapshot);
+      setHistory((previous) => [...previous, ...(action === "chat" ? [{ role: "user" as const, content: text }] : []), { role: "assistant" as const, content: nextTurn.reply }].slice(-24));
+      setPending(nextTurn.nextField);
+      setModeNotice(nextTurn.notice || (nextTurn.mode === "model" ? "KI-Entwurf: Bitte persönliche Angaben, Lyrics und Stil sorgfältig prüfen." : "Regelbasierter Demo-Modus. Es wird keine KI-Anfrage gesendet."));
       if (action === "chat") setMessage("");
     } catch {
-      setError("Der Entwurf konnte noch nicht erstellt werden. Ergänze Genre, Sprache und Stimmung oder prüfe deine Angaben.");
-    }
+      try {
+        const turn = conversationalTurn(snapshot, history, text, "de", action, pending);
+        setSnapshot(turn.snapshot);
+        setHistory((previous) => [...previous, ...(action === "chat" ? [{ role: "user" as const, content: text }] : []), { role: "assistant" as const, content: turn.reply }].slice(-24));
+        setPending(turn.nextField);
+        setModeNotice("Die KI antwortet gerade nicht. Der regelbasierte Demo-Modus hat deine Angaben übernommen.");
+        if (action === "chat") setMessage("");
+      } catch { setError("Der Entwurf konnte noch nicht erstellt werden. Ergänze Genre, Sprache und Stimmung oder prüfe deine Angaben."); }
+    } finally { setChatBusy(false); }
   }
 
   async function submit(event: React.FormEvent<HTMLFormElement>) {
@@ -53,12 +71,12 @@ export default function Songsmith() {
   const greeting = history.length ? null : welcome.de;
   return <div className="songsmith-shell smith-conversational" lang="de">
     <div className="container smith-breadcrumb"><Link href="/music-forge">MUSIC FORGE</Link><span>THE SONGSMITH</span></div>
-    <header className="container smith-conversation-heading"><p className="eyebrow">DEINE GESCHICHTE. UNSER AMBOSS.</p><h1>Lass uns deinen Song vorbereiten.</h1><p>Erzähl dem Schmied von deiner Idee. Er hilft dir, die Wünsche für die persönliche Produktion zu ordnen.</p><p className="smith-local-notice">Der Dialog nutzt vorhandene regelbasierte Gesprächs- und Textentwurfslogik. Keine KI, kein ACE-Aufruf und keine automatische Musikproduktion. Der Betreiber prüft jede Anfrage persönlich.</p></header>
+    <header className="container smith-conversation-heading"><p className="eyebrow">DEINE GESCHICHTE. UNSER AMBOSS.</p><h1>Lass uns deinen Song vorbereiten.</h1><p>Erzähl dem Schmied von deiner Idee. Er hilft dir, die Wünsche fuer die persönliche Produktion zu ordnen.</p><p className="smith-local-notice">{modeNotice} Kein ACE-Aufruf und keine automatische Musikproduktion. Der Betreiber prueft jede Anfrage persoenlich.</p><label className="smith-check smith-ai-consent"><input type="checkbox" checked={aiConsent} onChange={(event) => setAiConsent(event.target.checked)} /> KI-Dialog nutzen: Meine Nachrichten, der bisherige Gesprächsausschnitt, das Briefing und vorhandene Entwürfe werden zur Antwortgenerierung an Groq übermittelt. Nur Angaben teilen, die dafür bestimmt sind. Ohne Auswahl bleibt der Dialog lokal und regelbasiert.</label></header>
     <div className="container smith-chat-first">
       <section className="smith-dialog" aria-labelledby="dialog-title"><div className="smith-conversation-character"><ForgeScene state={busy ? "thinking" : "idle"}/><div><h2 id="dialog-title">The Songsmith</h2><p>Zwergenschmied. Klangtüftler. Geschichtenfreund.</p></div></div>
         <div className="smith-transcript" role="log" aria-live="polite" aria-relevant="additions">{greeting && <div className="smith-message"><span className="mono">THE SONGSMITH</span><p>{greeting}</p></div>}{history.map((item, index) => <div key={index} className={`smith-message smith-message--${item.role}`}><span className="mono">{item.role === "user" ? "DU" : "THE SONGSMITH"}</span><p>{item.content}</p></div>)}</div>
-        <form className="smith-compose" onSubmit={(event) => { event.preventDefault(); if (message.trim()) converse("chat", message.trim()); }}><label htmlFor="smith-input">Was soll in deinem Song stecken?</label><textarea id="smith-input" value={message} maxLength={1400} rows={3} onChange={(event) => setMessage(event.target.value)} placeholder="Zum Beispiel: Ein humorvoller Rocksong für Mia zum Geburtstag, über unsere Kaffeepannen …"/><div><span>{message.length}/1400</span><button className="button button-primary" disabled={!message.trim()}>Dem Schmied erzählen</button></div></form>
-        <div className="smith-conversation-actions"><button className="button button-primary" onClick={() => converse("generate", "Entwurf jetzt schmieden")}>Entwurf jetzt schmieden</button><button className="smith-text-button" onClick={() => setReview(true)}>Briefing direkt bearbeiten</button></div>
+        <form className="smith-compose" onSubmit={(event) => { event.preventDefault(); if (message.trim()) void converse("chat", message.trim()); }}><label htmlFor="smith-input">Was soll in deinem Song stecken?</label><textarea id="smith-input" value={message} maxLength={1400} rows={3} onChange={(event) => setMessage(event.target.value)} placeholder="Zum Beispiel: Ein humorvoller Rocksong für Mia zum Geburtstag, über unsere Kaffeepannen."/><div><span>{message.length}/1400</span><button className="button button-primary" disabled={!message.trim() || chatBusy}>{chatBusy ? "Der Schmied denkt nach ..." : "Dem Schmied erzählen"}</button></div></form>
+        <div className="smith-conversation-actions"><button className="button button-primary" disabled={chatBusy} onClick={() => void converse("generate", "Entwurf jetzt schmieden")}>Entwurf jetzt schmieden</button><button className="smith-text-button" onClick={() => setReview(true)}>Briefing direkt bearbeiten</button></div>
         <p className="smith-privacy">Persönliche Angaben sind freiwillig. Nenne nur Informationen, die du im Song und in deiner Anfrage teilen möchtest.</p>
       </section>
       <details className="smith-production smith-optional-details" open><summary>Dein Briefing <span>Im Gespräch ergänzt, jederzeit bearbeitbar</span></summary><div className="smith-fields">{fields.map(([key, label]) => <label key={key}>{label}{key === "story" || key === "wishes" ? <textarea maxLength={600} rows={3} value={snapshot.briefing[key]} onChange={(event) => setSnapshot({ ...snapshot, briefing: { ...snapshot.briefing, [key]: event.target.value } })}/> : <input maxLength={600} value={snapshot.briefing[key]} onChange={(event) => setSnapshot({ ...snapshot, briefing: { ...snapshot.briefing, [key]: event.target.value } })}/>}</label>)}</div></details>
