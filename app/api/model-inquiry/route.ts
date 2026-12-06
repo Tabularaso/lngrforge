@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import { createEmptyBriefing, detectImageType, MAX_REFERENCE_BYTES, MAX_REFERENCE_IMAGES, MAX_REFERENCE_UPLOAD_BYTES, validateBriefing, validateReferenceImage } from "@/lib/model-forge.mjs";
-import { createInquiryRateLimiter, MailConfigurationError, sendModelInquiry } from "@/lib/model-forge-mail.mjs";
+import { createInquiryRateLimiter, MailConfigurationError, logMailDeliveryFailure, sendModelInquiry } from "@/lib/model-forge-mail.mjs";
 
 export const runtime = "nodejs";
 export const maxDuration = 30;
@@ -197,7 +197,7 @@ export async function POST(request: Request) {
     if (error instanceof MailConfigurationError) {
       return jsonResponse({ message: "Der Anfrageversand ist momentan nicht verfügbar. Deine Eingaben bleiben im Formular erhalten; bitte versuche es später erneut." }, 503);
     }
-    console.error("Model inquiry delivery failed", error instanceof Error ? error.name : "unknown_error");
+    logMailDeliveryFailure("model", error);
     return jsonResponse({ message: "Deine Anfrage konnte gerade nicht übermittelt werden. Deine Eingaben bleiben erhalten; bitte versuche es erneut." }, 502);
   }
 }
