@@ -5,6 +5,7 @@ import {
   classifyMailFailure,
   createInquiryRateLimiter,
   createInquiryTransport,
+  MODEL_INQUIRY_SMTP_HOST,
   MailConfigurationError,
   MailDeliveryError,
   logMailDeliveryFailure,
@@ -44,6 +45,13 @@ test("success is returned only when the recipient is accepted by the transport",
 test("SMTP rejection and missing configuration are errors", async () => {
   await assert.rejects(() => sendInquiryWithTransport(inquiry, { sendMail: async () => ({ accepted: [], rejected: [inquiry.to] }) }), MailDeliveryError);
   assert.throws(() => createInquiryTransport({}), MailConfigurationError);
+});
+
+test("SMTP configuration only accepts the documented PolpoMail server host", () => {
+  const env = { SMTP_HOST: MODEL_INQUIRY_SMTP_HOST, SMTP_PORT: "465", SMTP_USER: "hello@lngr-forge.de", SMTP_PASS: "synthetic-token" };
+  const transport = createInquiryTransport(env);
+  transport.close();
+  assert.throws(() => createInquiryTransport({ ...env, SMTP_HOST: "token-or-wrong-host" }), MailConfigurationError);
 });
 
 test("the basic limiter allows three attempts and then applies its window", () => {
