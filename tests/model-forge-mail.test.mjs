@@ -2,10 +2,12 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import {
   buildInquiryMessage,
+  classifyMailFailure,
   createInquiryRateLimiter,
   createInquiryTransport,
   MailConfigurationError,
   MailDeliveryError,
+  logMailDeliveryFailure,
   sendInquiryWithTransport,
   sendSongInquiryWithTransport,
 } from "../lib/model-forge-mail.mjs";
@@ -77,4 +79,16 @@ test("music inquiry mail contains the complete reviewed brief and generated draf
 test("music inquiry is not reported successful when SMTP rejects it", async () => {
   const inquiry = { requestId: "87a3ef56-041c-4c8f-a189-5c0ca8a7f2ab", reference: "LFG-MUSIC-TEST", createdAt: "2026-12-05T12:00:00.000Z", name: "Test", email: "test@example.test", briefingLines: [], lyrics: "", style: "" };
   await assert.rejects(() => sendSongInquiryWithTransport(inquiry, { sendMail: async () => ({ accepted: [], rejected: ["hello@lngr-forge.de"] }) }, { SMTP_USER: "hello@lngr-forge.de" }), MailDeliveryError);
+});
+
+test("mail failure logging exposes only a safe category and SMTP codes", () => {
+  const captured = [];
+  const logger = { error: (...args) => captured.push(args) };
+  const error = Object.assign(new Error("customer text and credential must never be logged"), { code: "EAUTH", responseCode: 535 });
+  assert.deepEqual(classifyMailFailure(error), { category: "authentication", smtpCode: "EAUTH", smtpStatusCode: 535 });
+  assert.deepEqual(classifyMailFailure(Object.assign(new Error("secret"), { code: "bad\nvalue", responseCode: 999 })), { category: "transport_or_internal", smtpCode: null, smtpStatusCode: null });
+  logMailDeliveryFailure("song", error, logger);
+  assert.equal(captured.length, 1);
+  assert.equal(JSON.stringify(captured).includes("customer text"), false);
+  assert.equal(JSON.stringify(captured).includes("credential"), false);
 });
