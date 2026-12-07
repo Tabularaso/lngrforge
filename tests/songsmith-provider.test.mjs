@@ -19,10 +19,13 @@ test("Groq provider uses fixed endpoint, server key, JSON output, bounded tokens
   let observed;
   const provider = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async (url, options) => {
     observed = { url, options };
-    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(turn) } }] }), { status: 200 });
+    return new Response(JSON.stringify({ model: "openai/gpt-oss-120b", usage: { prompt_tokens: 120, completion_tokens: 80, total_tokens: 200 }, choices: [{ message: { content: JSON.stringify(turn) } }] }), { status: 200 });
   } });
   const result = await provider(input);
   assert.equal(result.briefing.genre, "Rock");
+  assert.equal(result.model, "openai/gpt-oss-120b");
+  assert.equal(result.usage.totalTokens, 200);
+  assert.match(result.notice, /openai\/gpt-oss-120b/);
   assert.equal(observed.url, "https://api.groq.com/openai/v1/chat/completions");
   assert.equal(observed.options.headers.authorization, "Bearer synthetic-test-api-key-long-enough");
   const payload = JSON.parse(observed.options.body);
@@ -54,3 +57,4 @@ test("provider never sends more than the supported conversation slice or accepte
   assert.equal(context.history.length, AI_LIMITS.maxHistory);
   await assert.rejects(() => provider({ ...input, message: "x".repeat(AI_LIMITS.maxInputChars + 1) }), /AI_INPUT_TOO_LARGE/);
 });
+
