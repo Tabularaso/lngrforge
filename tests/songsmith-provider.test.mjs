@@ -15,7 +15,7 @@ test("provider turn accepts only the bounded Songsmith contract", () => {
   assert.throws(() => validateProviderTurn({ ...turn, nextField: "internal" }), /AI_SCHEMA_INVALID/);
 });
 
-test("Groq provider uses fixed endpoint, server key, JSON output, bounded tokens and timeout", async () => {
+test("Groq provider uses the fixed endpoint, server key, strict response schema, bounded tokens and timeout", async () => {
   let observed;
   const provider = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async (url, options) => {
     observed = { url, options };
@@ -29,7 +29,10 @@ test("Groq provider uses fixed endpoint, server key, JSON output, bounded tokens
   assert.equal(observed.url, "https://api.groq.com/openai/v1/chat/completions");
   assert.equal(observed.options.headers.authorization, "Bearer synthetic-test-api-key-long-enough");
   const payload = JSON.parse(observed.options.body);
-  assert.equal(payload.response_format.type, "json_object");
+  assert.equal(payload.response_format.type, "json_schema");
+  assert.equal(payload.response_format.json_schema.strict, true);
+  assert.equal(payload.response_format.json_schema.schema.additionalProperties, false);
+  assert.equal(payload.response_format.json_schema.schema.required.length, 5);
   assert.equal(payload.max_completion_tokens, AI_LIMITS.maxOutputTokens);
   assert.equal(payload.reasoning_effort, "low");
   assert.equal(observed.options.redirect, "error");
@@ -43,6 +46,10 @@ test("provider failures expose only categories and invalid credentials are rejec
   await assert.rejects(() => provider(input), /AI_RATE_LIMITED/);
   const invalid = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async () => new Response(JSON.stringify({ choices: [{ message: { content: "{}" } }] }), { status: 200 }) });
   await assert.rejects(() => invalid(input), /AI_SCHEMA_INVALID/);
+  const unauthorized = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async () => new Response("secret provider response", { status: 401 }) });
+  await assert.rejects(() => unauthorized(input), (error) => error.message === "AI_AUTH_FAILED" && error.status === 401);
+  const modelError = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async () => new Response("secret provider response", { status: 400 }) });
+  await assert.rejects(() => modelError(input), (error) => error.message === "AI_MODEL_ERROR" && error.status === 400);
 });
 
 test("provider never sends more than the supported conversation slice or accepted input budget", async () => {

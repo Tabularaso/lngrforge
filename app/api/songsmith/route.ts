@@ -29,18 +29,45 @@ function allow(key: string) {
   return true;
 }
 
-function failureCategory(error: unknown) {
+type FallbackCategory = "consent_missing" | "ai_disabled" | "missing_configuration" | "model_not_allowed" | "auth_failure" | "rate_limit" | "model_error" | "timeout" | "invalid_model_response" | "input_too_large" | "provider_unavailable" | "internal_processing";
+
+function failureCategory(error: unknown): FallbackCategory {
   const code = error instanceof Error ? error.message : "";
-  if (code === "AI_RATE_LIMITED") return "provider_rate_limited";
-  if (code === "AI_SCHEMA_INVALID" || code === "AI_RESPONSE_INVALID" || code === "AI_INPUT_TOO_LARGE") return "invalid_model_response_or_input";
-  if (code === "AI_NOT_CONFIGURED" || code === "AI_CONFIG_INVALID") return "configuration";
+  if (code === "AI_RATE_LIMITED") return "rate_limit";
+  if (code === "AI_AUTH_FAILED") return "auth_failure";
+  if (code === "AI_MODEL_ERROR") return "model_error";
+  if (code === "AI_SCHEMA_INVALID" || code === "AI_RESPONSE_INVALID" || code === "AI_RESPONSE_TRUNCATED") return "invalid_model_response";
+  if (code === "AI_INPUT_TOO_LARGE") return "input_too_large";
+  if (code === "AI_NOT_CONFIGURED") return "missing_configuration";
+  if (code === "AI_CONFIG_INVALID") return "model_not_allowed";
   if (code === "TimeoutError" || code === "AbortError") return "timeout";
-  return "provider_unavailable";
+  if (error instanceof TypeError) return "provider_unavailable";
+  return "internal_processing";
 }
 
-function fallback(input: ChatInput, action: Action) {
+function logFallback(category: FallbackCategory, error?: unknown) {
+  const statusCode = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? error.status : null;
+  console.error("Songsmith AI request fell back", { category, model: FREE_GROQ_MODEL, statusCode });
+}
+
+const fallbackNotices: Record<FallbackCategory, string> = {
+  consent_missing: "Regelbasierter Demo-Modus: Die KI-Einwilligung wurde nicht erteilt. Deine Angaben bleiben erhalten.",
+  ai_disabled: "Regelbasierter Demo-Modus: Der KI-Dienst ist f�r dieses Preview deaktiviert. Deine Angaben bleiben erhalten.",
+  missing_configuration: "Regelbasierter Demo-Modus: Die KI-Konfiguration fehlt. Deine Angaben bleiben erhalten.",
+  model_not_allowed: "Regelbasierter Demo-Modus: Das konfigurierte Modell ist f�r den kostenlosen Betrieb nicht freigegeben. Deine Angaben bleiben erhalten.",
+  auth_failure: "Regelbasierter Demo-Modus: Die KI-Anmeldung ist fehlgeschlagen. Bitte versuche es sp�ter erneut; deine Angaben bleiben erhalten.",
+  rate_limit: "Regelbasierter Demo-Modus: Das kostenlose KI-Kontingent ist derzeit ausgesch�pft. Bitte versuche es sp�ter erneut; deine Angaben bleiben erhalten.",
+  model_error: "Regelbasierter Demo-Modus: Das KI-Modell konnte diese Anfrage nicht verarbeiten. Deine Angaben bleiben erhalten.",
+  timeout: "Regelbasierter Demo-Modus: Die KI-Antwort hat zu lange gedauert. Bitte versuche es erneut; deine Angaben bleiben erhalten.",
+  invalid_model_response: "Regelbasierter Demo-Modus: Die KI-Antwort hatte ein ung�ltiges Format. Deine Angaben bleiben erhalten.",
+  input_too_large: "Regelbasierter Demo-Modus: Das Gespr�ch ist f�r eine einzelne KI-Anfrage zu umfangreich. Deine Angaben bleiben erhalten.",
+  provider_unavailable: "Regelbasierter Demo-Modus: Die KI ist vor�bergehend nicht erreichbar. Deine Angaben bleiben erhalten.",
+  internal_processing: "Regelbasierter Demo-Modus: Die KI-Antwort konnte intern nicht verarbeitet werden. Deine Angaben bleiben erhalten.",
+};
+
+function fallback(input: ChatInput, action: Action, category: FallbackCategory) {
   const turn = conversationalTurn({ briefing: input.briefing, artifacts: input.artifacts, ...(input.production ? { production: input.production } : {}) }, input.history, input.message, "de", action, input.nextField);
-  return { ...turn, mode: "demo" as const, notice: "Regelbasierter Demo-Modus. Die KI war nicht verf�gbar oder wurde nicht aktiviert; deine Angaben bleiben erhalten." };
+  return { ...turn, mode: "demo" as const, notice: fallbackNotices[category], fallbackReason: category };
 }
 
 export async function POST(request: Request) {
@@ -76,8 +103,10 @@ export async function POST(request: Request) {
     const chat = { ...raw };
     delete chat.action;
     const input = parseChat(chat);
-    if (!input.aiConsent) return safeResponse(fallback(input, action));
-    if (process.env.SONGSMITH_AI_ENABLED !== "true" || !process.env.GROQ_API_KEY || (process.env.SONGSMITH_AI_MODEL && process.env.SONGSMITH_AI_MODEL !== FREE_GROQ_MODEL)) return safeResponse(fallback(input, action));
+    if (!input.aiConsent) { logFallback("consent_missing"); return safeResponse(fallback(input, action, "consent_missing")); }
+    if (process.env.SONGSMITH_AI_ENABLED !== "true") { logFallback("ai_disabled"); return safeResponse(fallback(input, action, "ai_disabled")); }
+    if (!process.env.GROQ_API_KEY) { logFallback("missing_configuration"); return safeResponse(fallback(input, action, "missing_configuration")); }
+    if (process.env.SONGSMITH_AI_MODEL && process.env.SONGSMITH_AI_MODEL !== FREE_GROQ_MODEL) { logFallback("model_not_allowed"); return safeResponse(fallback(input, action, "model_not_allowed")); }
     try {
       const respond = createGroqProvider({ apiKey: process.env.GROQ_API_KEY, model: FREE_GROQ_MODEL });
       const modelTurn = await respond({ ...input, action });
@@ -86,8 +115,9 @@ export async function POST(request: Request) {
       console.info("Songsmith AI response generated", { model: modelTurn.model, usage: modelTurn.usage });
       return safeResponse({ ...modelTurn, briefing, artifacts });
     } catch (error) {
-      console.error("Songsmith AI request fell back", { category: failureCategory(error) });
-      return safeResponse(fallback(input, action));
+      const category = failureCategory(error);
+      logFallback(category, error);
+      return safeResponse(fallback(input, action, category));
     }
   } catch {
     return safeResponse({ message: "Die Nachricht konnte nicht verarbeitet werden. Deine Angaben bleiben erhalten." }, 400);
