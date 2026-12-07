@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { AI_LIMITS, createGroqProvider, validateProviderTurn } from "../lib/songsmith/provider.mjs";
+import { AI_LIMITS, createConversationContext, createGroqProvider, validateProviderTurn } from "../lib/songsmith/provider.mjs";
 
 const emptyBriefing = Object.fromEntries(["occasion", "recipient", "language", "genre", "mood", "vocals", "story", "duration", "wishes", "title"].map((key) => [key, ""]));
 const turn = { reply: "Erzaehl mir mehr.", briefing: { ...emptyBriefing, occasion: "Hochzeit", genre: "Rock" }, artifacts: { lyrics: "", style: "" }, nextField: "recipient", titles: [] };
@@ -56,5 +56,59 @@ test("provider never sends more than the supported conversation slice or accepte
   const context = JSON.parse(payload.messages[1].content);
   assert.equal(context.history.length, AI_LIMITS.maxHistory);
   await assert.rejects(() => provider({ ...input, message: "x".repeat(AI_LIMITS.maxInputChars + 1) }), /AI_INPUT_TOO_LARGE/);
+});
+
+test("full synthetic metal brief is passed intact without the legacy occasion agenda", async () => {
+  const message = "Ich brauche eine englischsprachige Power-Metal-Hymne namens The Last Tavern Standing. 185 BPM, aggressive m�nnliche Lead-Vocals, schnelle Doublebass, melodische Gitarrensoli, orchestrale Elemente und einen gewaltigen Refrain mit mehrstimmigem M�nnerchor. Inhaltlich geht es um eine Gruppe Abenteurer, die nach dem Ende der Welt in der letzten noch stehenden Taverne gemeinsam feiern. Keine melancholische Ballade, sondern pure Energie und epischer Wahnsinn.";
+  let payload;
+  const provider = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async (_url, options) => {
+    payload = JSON.parse(options.body);
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify(turn) } }] }), { status: 200 });
+  } });
+  await provider({ ...input, message, nextField: "occasion" });
+  const context = JSON.parse(payload.messages[1].content);
+  assert.equal(context.message, message);
+  assert.equal(context.action, "chat");
+  assert.equal("pendingField" in context, false);
+  assert.match(payload.messages[0].content, /Anlass, Empfaenger\/Zielgruppe und Laenge sind optional/);
+  assert.match(payload.messages[0].content, /biete direkt einen Entwurf an/);
+  assert.match(payload.messages[0].content, /Tempo\/Instrumentierung\/Arrangement/);
+});
+
+test("synthetic multi-turn revisions receive both conversation history and existing drafts", async () => {
+  let payload;
+  const existingLyrics = "[Verse 1]\nTaverns glow beyond the end of time.\n\n[Chorus]\nRaise the last flag, raise the flame!";
+  const existingStyle = "Power metal, 185 BPM, double-kick drums, orchestral accents.";
+  const provider = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async (_url, options) => {
+    payload = JSON.parse(options.body);
+    return new Response(JSON.stringify({ choices: [{ message: { content: JSON.stringify({
+      ...turn,
+      reply: "I tightened the chorus and kept the arrangement intact.",
+      briefing: { ...emptyBriefing, title: "The Last Tavern Standing", language: "English", genre: "Power metal", wishes: "185 BPM; keep the orchestral accents." },
+      artifacts: { lyrics: "[Verse 1]\nTaverns glow beyond the end of time.\n\n[Chorus]\nRaise the last flag, let the whole world flame!", style: existingStyle },
+      nextField: null,
+    }) } }] }), { status: 200 });
+  } });
+  const result = await provider({ ...input, message: "Make the chorus bigger, but keep the orchestral arrangement.", action: "chat", nextField: "occasion", history: [
+    { role: "user", content: "An English power-metal song, 185 BPM, with a final-tavern story." },
+    { role: "assistant", content: "That sounds like a huge end-of-the-world anthem." },
+  ], briefing: { ...emptyBriefing, title: "The Last Tavern Standing", language: "English", genre: "Power metal", wishes: "185 BPM; orchestral accents." }, artifacts: { lyrics: existingLyrics, style: existingStyle } });
+  const context = JSON.parse(payload.messages[1].content);
+  assert.equal(context.history.length, 2);
+  assert.equal(context.history[0].content, "An English power-metal song, 185 BPM, with a final-tavern story.");
+  assert.equal(context.artifacts.lyrics, existingLyrics);
+  assert.equal(context.artifacts.style, existingStyle);
+  assert.equal(result.artifacts.style, existingStyle);
+  assert.equal(result.nextField, null);
+  assert.equal(result.briefing.wishes.includes("185 BPM"), true);
+});
+
+test("synthetic emotional and inexperienced customer messages have no mandatory slot in provider context", () => {
+  const uncertain = createConversationContext({ ...input, message: "Ich m�chte ihr etwas schenken, wei� aber noch nicht, ob es eher zart oder kraftvoll sein soll.", nextField: "recipient", action: "chat" });
+  const novice = createConversationContext({ ...input, message: "Ich kenne mich mit Musik nicht aus. Kannst du mir ein paar Richtungen vorschlagen?", nextField: "occasion", action: "chat" });
+  assert.equal(uncertain.message.includes("zart oder kraftvoll"), true);
+  assert.equal(novice.message.includes("ein paar Richtungen"), true);
+  assert.equal("pendingField" in uncertain, false);
+  assert.equal("pendingField" in novice, false);
 });
 
