@@ -6,10 +6,13 @@ import ForgeScene from "./ForgeScene";
 import { conversationalTurn, welcome } from "@/lib/songsmith/conversation";
 import { emptyBriefing, fields, type Field, type Message, type Snapshot } from "@/lib/songsmith/schema";
 import { replyWithTitleSuggestions } from "@/lib/songsmith/presentation.mjs";
+import { DEFAULT_SONGSMITH_MODEL } from "@/lib/songsmith/models";
 
 const empty = (): Snapshot => ({ briefing: emptyBriefing(), artifacts: { lyrics: "", style: "" } });
 
-export default function Songsmith() {
+type PreviewModel = { id: string; label: string };
+
+export default function Songsmith({ previewModels = [] }: { previewModels?: readonly PreviewModel[] }) {
   const [snapshot, setSnapshot] = useState<Snapshot>(empty);
   const [history, setHistory] = useState<Message[]>([]);
   const [message, setMessage] = useState("");
@@ -19,6 +22,7 @@ export default function Songsmith() {
   const [rights, setRights] = useState(false);
   const [privacy, setPrivacy] = useState(false);
   const [aiConsent, setAiConsent] = useState(false);
+  const [previewModel, setPreviewModel] = useState<string>(DEFAULT_SONGSMITH_MODEL);
   const [chatBusy, setChatBusy] = useState(false);
   const [modeNotice, setModeNotice] = useState("Regelbasierter Demo-Modus. Es wird keine KI-Anfrage gesendet.");
   const [failedAttempt, setFailedAttempt] = useState<{ action: "chat" | "generate"; text: string } | null>(null);
@@ -33,7 +37,7 @@ export default function Songsmith() {
     try {
       let nextTurn: { snapshot: Snapshot; reply: string; nextField: Field | null; titles?: string[]; mode?: string; notice?: string; model?: string; usage?: { promptTokens: number; completionTokens: number; totalTokens: number } | null };
       if (aiConsent) {
-        const response = await fetch("/api/songsmith", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...snapshot, message: text, history, nextField: pending, aiConsent, action }) });
+        const response = await fetch("/api/songsmith", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ ...snapshot, message: text, history, nextField: pending, aiConsent, action, ...(previewModels.length ? { model: previewModel } : {}) }) });
         if (!response.ok) throw new Error("AI_UNAVAILABLE");
         const result = await response.json();
         if (result.mode === "demo") {
@@ -89,6 +93,7 @@ export default function Songsmith() {
     <div className="container smith-breadcrumb"><Link href="/music-forge">MUSIC FORGE</Link><span>THE SONGSMITH</span></div>
         <header className="container smith-conversation-heading"><p className="eyebrow">DEINE GESCHICHTE. UNSER AMBOSS.</p><h1>Lass uns deinen Song vorbereiten.</h1><p>Erzähl dem Schmied von deiner Idee. Er hilft dir, die Wünsche für die persönliche Produktion zu ordnen.</p><p className="smith-local-notice" role="status" aria-live="polite">{modeNotice} Kein ACE-Aufruf und keine automatische Musikproduktion. Der Betreiber prüft jede Anfrage persönlich.</p><label className="smith-check smith-ai-consent"><input type="checkbox" checked={aiConsent} onChange={(event) => { const enabled = event.target.checked; setAiConsent(enabled); setModeNotice(enabled ? "KI-Modus ausgewählt. Deine nächste Nachricht wird an Groq gesendet; nach der Antwort siehst du, ob KI oder Demo-Fallback geantwortet hat." : "Regelbasierter Demo-Modus. Es wird keine KI-Anfrage gesendet."); }} /> KI-Dialog nutzen: Meine Nachrichten, der bisherige Gesprächsausschnitt, das Briefing und vorhandene Entwürfe werden zur Antwortgenerierung an Groq übermittelt. Nur Angaben teilen, die dafür bestimmt sind. Ohne Auswahl bleibt der Dialog lokal und regelbasiert.</label></header>
     <div className="container smith-chat-first">
+      {previewModels.length > 0 && <label className="smith-model-selector">Preview-Modell vergleichen (nur dieses Preview)<select value={previewModel} onChange={(event) => setPreviewModel(event.target.value)}>{previewModels.map((model) => <option key={model.id} value={model.id}>{model.label}</option>)}</select><small>Pro Nachricht wird genau ein ausgewähltes Modell aufgerufen. Im Produktionsbetrieb bleibt GPT-OSS 120B fest eingestellt.</small></label>}
       <section className="smith-dialog" aria-labelledby="dialog-title"><div className="smith-conversation-character"><ForgeScene state={busy ? "thinking" : "idle"}/><div><h2 id="dialog-title">The Songsmith</h2><p>Zwergenschmied. Klangtüftler. Geschichtenfreund.</p></div></div>
         <div className="smith-transcript" role="log" aria-live="polite" aria-relevant="additions">{greeting && <div className="smith-message"><span className="mono">THE SONGSMITH</span><p>{greeting}</p></div>}{history.map((item, index) => <div key={index} className={`smith-message smith-message--${item.role}`}><span className="mono">{item.role === "user" ? "DU" : "THE SONGSMITH"}</span><p>{item.content}</p></div>)}</div>
         <form className="smith-compose" onSubmit={(event) => { event.preventDefault(); if (message.trim()) void converse("chat", message.trim()); }}><label htmlFor="smith-input">Was soll in deinem Song stecken?</label><textarea id="smith-input" value={message} maxLength={1400} rows={3} onChange={(event) => { setMessage(event.target.value); setFailedAttempt(null); }} placeholder="Zum Beispiel: Ein humorvoller Rocksong für Mia zum Geburtstag, über unsere Kaffeepannen."/><div><span>{message.length}/1400</span><button className="button button-primary" disabled={!message.trim() || chatBusy}>{chatBusy ? "Der Schmied denkt nach ..." : "Dem Schmied erzählen"}</button></div></form>
