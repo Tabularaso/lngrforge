@@ -133,7 +133,7 @@ export async function POST(request: Request) {
     if (!process.env.GROQ_API_KEY) { logFallback("missing_configuration"); return safeResponse(fallback(input, action, "missing_configuration")); }
     if (!isSongsmithModelId(selectedModel) || (!isPreview && selectedModel !== FREE_GROQ_MODEL)) { logFallback("model_not_allowed"); return safeResponse(fallback(input, action, "model_not_allowed")); }
     try {
-      const respond = createGroqProvider({ apiKey: process.env.GROQ_API_KEY, model: selectedModel });
+      const respond = createGroqProvider({ apiKey: process.env.GROQ_API_KEY, model: selectedModel as string });
       const modelTurn = await respond({ ...input, action });
       const briefing = Object.fromEntries(fields.map((field) => [field, modelTurn.briefing[field] || input.briefing[field]]));
       const artifacts = { lyrics: modelTurn.artifacts.lyrics || input.artifacts.lyrics, style: modelTurn.artifacts.style || input.artifacts.style };
