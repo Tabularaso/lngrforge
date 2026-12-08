@@ -5,7 +5,7 @@ import {emptyBriefing,type Snapshot,type Message,type Field} from "./schema";
 export type Origin="customer"|"demo";
 export type Provenance=Record<"lyrics"|"style",{createdBy:Origin|null;lastChangedBy:Origin|null}>;
 export const emptyProvenance=():Provenance=>({lyrics:{createdBy:null,lastChangedBy:null},style:{createdBy:null,lastChangedBy:null}});
-export const welcome={de:"Willkommen in meiner Schmiede! Ich bin der Songsmith — Zwerg, Klangtüftler und gelegentlich etwas zu dramatisch. Für wen darf ich heute einen musikalischen Schatz schmieden?",en:"Welcome to my forge! I'm the Songsmith — dwarf, tune-tinkerer and occasionally far too dramatic. Who deserves a musical treasure today?"};
+export const welcome={de:"Erzähl mir von deiner Songidee, so wie sie dir einfällt. Was steht schon fest? Ich höre zu.",en:"Tell me about your song idea in your own words. What do you already know? I am listening."};
 export type DemoAction="chat"|"generate"|"reviseLyrics"|"reviseStyle";
 export function conversationalTurn(snapshot:Snapshot,history:Message[],message:string,lang:"de"|"en",action:DemoAction,pending:Field|null){
  const input={...snapshot,history,message,nextField:pending,aiConsent:false};

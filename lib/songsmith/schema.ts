@@ -41,7 +41,7 @@ export function parseBriefing(value: unknown): Briefing {
 }
 export function parseArtifacts(value: unknown): Artifacts {
   const data = record(value); exactKeys(data, ["lyrics", "style"]);
-  return { lyrics: text(data.lyrics, 4000), style: text(data.style, 1200) };
+  return { lyrics: text(data.lyrics, 4000), style: text(data.style, 1000) };
 }
 export function parseSnapshot(value: unknown): Snapshot {
   const data = record(value); exactKeys(data, ["briefing", "artifacts", "production"]);
