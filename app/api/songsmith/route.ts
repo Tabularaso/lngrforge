@@ -47,21 +47,30 @@ function failureCategory(error: unknown): FallbackCategory {
 
 function logFallback(category: FallbackCategory, error?: unknown) {
   const statusCode = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? error.status : null;
-  console.error("Songsmith AI request fell back", { category, model: FREE_GROQ_MODEL, statusCode });
+  const code = error instanceof Error && ["AI_RATE_LIMITED", "AI_AUTH_FAILED", "AI_MODEL_ERROR", "AI_SCHEMA_INVALID", "AI_RESPONSE_INVALID", "AI_RESPONSE_TRUNCATED", "AI_INPUT_TOO_LARGE", "AI_NOT_CONFIGURED", "AI_CONFIG_INVALID", "AI_PROVIDER_UNAVAILABLE", "TimeoutError", "AbortError"].includes(error.message) ? error.message : null;
+  const details = error && typeof error === "object" && "safeDiagnostic" in error && error.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic as Record<string, unknown> : {};
+  const safe = (value: unknown, allowed: string[]) => typeof value === "string" && allowed.includes(value) ? value : null;
+  console.error("Songsmith AI request fell back", {
+    category, model: FREE_GROQ_MODEL, statusCode, code,
+    stage: safe(details.stage, ["schema_validation", "response_body", "response_json", "model_completion", "model_content"]),
+    field: safe(details.field, ["root", "briefing", "artifacts", "nextField", "titles", "briefing.occasion", "briefing.recipient", "briefing.language", "briefing.genre", "briefing.mood", "briefing.vocals", "briefing.story", "briefing.duration", "briefing.wishes", "briefing.title", "artifacts.lyrics", "artifacts.style", "reply", "titles.0", "titles.1", "titles.2"]),
+    reason: safe(details.reason, ["not_object", "keys_mismatch", "invalid_value", "over_limit_or_not_array", "not_string", "over_limit", "control_character", "missing", "over_byte_limit", "invalid_envelope", "missing_or_over_limit", "invalid_json"]),
+    finishReason: safe(details.finishReason, ["length"]),
+  });
 }
 
 const fallbackNotices: Record<FallbackCategory, string> = {
   consent_missing: "Regelbasierter Demo-Modus: Die KI-Einwilligung wurde nicht erteilt. Deine Angaben bleiben erhalten.",
-  ai_disabled: "Regelbasierter Demo-Modus: Der KI-Dienst ist f�r dieses Preview deaktiviert. Deine Angaben bleiben erhalten.",
+  ai_disabled: "Regelbasierter Demo-Modus: Der KI-Dienst ist für dieses Preview deaktiviert. Deine Angaben bleiben erhalten.",
   missing_configuration: "Regelbasierter Demo-Modus: Die KI-Konfiguration fehlt. Deine Angaben bleiben erhalten.",
-  model_not_allowed: "Regelbasierter Demo-Modus: Das konfigurierte Modell ist f�r den kostenlosen Betrieb nicht freigegeben. Deine Angaben bleiben erhalten.",
-  auth_failure: "Regelbasierter Demo-Modus: Die KI-Anmeldung ist fehlgeschlagen. Bitte versuche es sp�ter erneut; deine Angaben bleiben erhalten.",
-  rate_limit: "Regelbasierter Demo-Modus: Das kostenlose KI-Kontingent ist derzeit ausgesch�pft. Bitte versuche es sp�ter erneut; deine Angaben bleiben erhalten.",
+  model_not_allowed: "Regelbasierter Demo-Modus: Das konfigurierte Modell ist für den kostenlosen Betrieb nicht freigegeben. Deine Angaben bleiben erhalten.",
+  auth_failure: "Regelbasierter Demo-Modus: Die KI-Anmeldung ist fehlgeschlagen. Bitte versuche es später erneut; deine Angaben bleiben erhalten.",
+  rate_limit: "Regelbasierter Demo-Modus: Das kostenlose KI-Kontingent ist derzeit ausgeschöpft. Bitte versuche es später erneut; deine Angaben bleiben erhalten.",
   model_error: "Regelbasierter Demo-Modus: Das KI-Modell konnte diese Anfrage nicht verarbeiten. Deine Angaben bleiben erhalten.",
   timeout: "Regelbasierter Demo-Modus: Die KI-Antwort hat zu lange gedauert. Bitte versuche es erneut; deine Angaben bleiben erhalten.",
-  invalid_model_response: "Regelbasierter Demo-Modus: Die KI-Antwort hatte ein ung�ltiges Format. Deine Angaben bleiben erhalten.",
-  input_too_large: "Regelbasierter Demo-Modus: Das Gespr�ch ist f�r eine einzelne KI-Anfrage zu umfangreich. Deine Angaben bleiben erhalten.",
-  provider_unavailable: "Regelbasierter Demo-Modus: Die KI ist vor�bergehend nicht erreichbar. Deine Angaben bleiben erhalten.",
+  invalid_model_response: "Regelbasierter Demo-Modus: Die KI-Antwort hatte ein ungültiges Format. Deine Angaben bleiben erhalten.",
+  input_too_large: "Regelbasierter Demo-Modus: Das Gespräch ist für eine einzelne KI-Anfrage zu umfangreich. Deine Angaben bleiben erhalten.",
+  provider_unavailable: "Regelbasierter Demo-Modus: Die KI ist vorübergehend nicht erreichbar. Deine Angaben bleiben erhalten.",
   internal_processing: "Regelbasierter Demo-Modus: Die KI-Antwort konnte intern nicht verarbeitet werden. Deine Angaben bleiben erhalten.",
 };
 
@@ -77,7 +86,7 @@ export async function POST(request: Request) {
     const origin = request.headers.get("origin");
     let expected = "";
     try { if (host) expected = new URL(`${protocol}://${host}`).origin; } catch { /* malformed host */ }
-    if (!origin || origin !== expected) return safeResponse({ message: "Die Anfrage konnte nicht gepr�ft werden. Bitte lade die Seite neu." }, 403);
+    if (!origin || origin !== expected) return safeResponse({ message: "Die Anfrage konnte nicht geprüft werden. Bitte lade die Seite neu." }, 403);
     const address = request.headers.get("x-real-ip") ?? request.headers.get("x-vercel-forwarded-for") ?? "unknown";
     const key = createHash("sha256").update(address).digest("hex");
     if (!allow(key)) return safeResponse({ message: "Zu viele Nachrichten in kurzer Zeit. Bitte warte kurz." }, 429);
@@ -98,7 +107,7 @@ export async function POST(request: Request) {
       }
     } finally { reader.releaseLock(); }
     const raw = JSON.parse(Buffer.concat(chunks.map((part) => Buffer.from(part)), size).toString("utf8")) as Record<string, unknown>;
-    if (!raw || typeof raw !== "object" || Array.isArray(raw) || (raw.action !== "chat" && raw.action !== "generate")) return safeResponse({ message: "Die Anfrage ist ung�ltig." }, 400);
+    if (!raw || typeof raw !== "object" || Array.isArray(raw) || (raw.action !== "chat" && raw.action !== "generate")) return safeResponse({ message: "Die Anfrage ist ungültig." }, 400);
     const action = raw.action as Action;
     const chat = { ...raw };
     delete chat.action;
@@ -123,4 +132,3 @@ export async function POST(request: Request) {
     return safeResponse({ message: "Die Nachricht konnte nicht verarbeitet werden. Deine Angaben bleiben erhalten." }, 400);
   }
 }
-

@@ -12,6 +12,7 @@ test("provider turn accepts only the bounded Songsmith contract", () => {
   assert.equal(parsed.briefing.occasion, "Hochzeit");
   assert.throws(() => validateProviderTurn({ ...turn, secret: "not allowed" }), /AI_SCHEMA_INVALID/);
   assert.throws(() => validateProviderTurn({ ...turn, reply: "x".repeat(1601) }), /AI_SCHEMA_INVALID/);
+  assert.throws(() => validateProviderTurn({ ...turn, artifacts: { ...turn.artifacts, lyrics: "x".repeat(4001) } }), (error) => error.message === "AI_SCHEMA_INVALID" && error.safeDiagnostic?.field === "artifacts.lyrics" && error.safeDiagnostic?.reason === "over_limit");
   assert.throws(() => validateProviderTurn({ ...turn, nextField: "internal" }), /AI_SCHEMA_INVALID/);
 });
 
@@ -50,6 +51,8 @@ test("provider failures expose only categories and invalid credentials are rejec
   await assert.rejects(() => unauthorized(input), (error) => error.message === "AI_AUTH_FAILED" && error.status === 401);
   const modelError = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async () => new Response("secret provider response", { status: 400 }) });
   await assert.rejects(() => modelError(input), (error) => error.message === "AI_MODEL_ERROR" && error.status === 400);
+  const truncated = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async () => new Response(JSON.stringify({ choices: [{ finish_reason: "length", message: { content: "{}" } }] }), { status: 200 }) });
+  await assert.rejects(() => truncated(input), (error) => error.message === "AI_RESPONSE_TRUNCATED" && error.safeDiagnostic?.finishReason === "length");
 });
 
 test("provider never sends more than the supported conversation slice or accepted input budget", async () => {
@@ -66,7 +69,7 @@ test("provider never sends more than the supported conversation slice or accepte
 });
 
 test("full synthetic metal brief is passed intact without the legacy occasion agenda", async () => {
-  const message = "Ich brauche eine englischsprachige Power-Metal-Hymne namens The Last Tavern Standing. 185 BPM, aggressive m�nnliche Lead-Vocals, schnelle Doublebass, melodische Gitarrensoli, orchestrale Elemente und einen gewaltigen Refrain mit mehrstimmigem M�nnerchor. Inhaltlich geht es um eine Gruppe Abenteurer, die nach dem Ende der Welt in der letzten noch stehenden Taverne gemeinsam feiern. Keine melancholische Ballade, sondern pure Energie und epischer Wahnsinn.";
+  const message = "Ich brauche eine englischsprachige Power-Metal-Hymne namens The Last Tavern Standing. 185 BPM, aggressive männliche Lead-Vocals, schnelle Doublebass, melodische Gitarrensoli, orchestrale Elemente und einen gewaltigen Refrain mit mehrstimmigem Männerchor. Inhaltlich geht es um eine Gruppe Abenteurer, die nach dem Ende der Welt in der letzten noch stehenden Taverne gemeinsam feiern. Keine melancholische Ballade, sondern pure Energie und epischer Wahnsinn.";
   let payload;
   const provider = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async (_url, options) => {
     payload = JSON.parse(options.body);
@@ -111,11 +114,10 @@ test("synthetic multi-turn revisions receive both conversation history and exist
 });
 
 test("synthetic emotional and inexperienced customer messages have no mandatory slot in provider context", () => {
-  const uncertain = createConversationContext({ ...input, message: "Ich m�chte ihr etwas schenken, wei� aber noch nicht, ob es eher zart oder kraftvoll sein soll.", nextField: "recipient", action: "chat" });
+  const uncertain = createConversationContext({ ...input, message: "Ich möchte ihr etwas schenken, weiß aber noch nicht, ob es eher zart oder kraftvoll sein soll.", nextField: "recipient", action: "chat" });
   const novice = createConversationContext({ ...input, message: "Ich kenne mich mit Musik nicht aus. Kannst du mir ein paar Richtungen vorschlagen?", nextField: "occasion", action: "chat" });
   assert.equal(uncertain.message.includes("zart oder kraftvoll"), true);
   assert.equal(novice.message.includes("ein paar Richtungen"), true);
   assert.equal("pendingField" in uncertain, false);
   assert.equal("pendingField" in novice, false);
 });
-
