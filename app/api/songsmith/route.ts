@@ -46,7 +46,7 @@ function failureCategory(error: unknown): FallbackCategory {
   return "internal_processing";
 }
 
-function logFallback(category: FallbackCategory, error?: unknown, model = FREE_GROQ_MODEL) {
+function logFallback(category: FallbackCategory, error?: unknown, model: string = FREE_GROQ_MODEL) {
   const statusCode = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? error.status : null;
   const code = error instanceof Error && ["AI_RATE_LIMITED", "AI_AUTH_FAILED", "AI_MODEL_ERROR", "AI_SCHEMA_INVALID", "AI_RESPONSE_INVALID", "AI_RESPONSE_TRUNCATED", "AI_INPUT_TOO_LARGE", "AI_NOT_CONFIGURED", "AI_CONFIG_INVALID", "AI_PROVIDER_UNAVAILABLE", "TimeoutError", "AbortError"].includes(error.message) ? error.message : null;
   const details = error && typeof error === "object" && "safeDiagnostic" in error && error.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic as Record<string, unknown> : {};
