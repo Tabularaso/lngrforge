@@ -158,3 +158,22 @@ test("announced model title suggestions are included in the visible assistant re
   assert.equal(replyWithTitleSuggestions("The Day of Destiny könnte passen.", ["The Day of Destiny"]), "The Day of Destiny könnte passen.");
   assert.equal(replyWithTitleSuggestions("Alles klar.", []), "Alles klar.");
 });
+
+
+test("preview candidate models keep strict JSON and send only compatible reasoning parameters", async () => {
+  for (const model of ["openai/gpt-oss-20b", "qwen/qwen3.8-27b"]) {
+    let payload;
+    const provider = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", model, fetchImpl: async (_url, options) => {
+      payload = JSON.parse(options.body);
+      return new Response(JSON.stringify({ model, choices: [{ message: { content: JSON.stringify(turn) } }] }), { status: 200 });
+    } });
+    const result = await provider(input);
+    assert.equal(result.model, model);
+    assert.equal(payload.model, model);
+    assert.equal(payload.max_completion_tokens, AI_LIMITS.maxOutputTokens);
+    assert.equal(payload.response_format.json_schema.strict, true);
+    assert.equal(payload.reasoning_effort, "low");
+    if (model === "qwen/qwen3.8-27b") assert.equal("include_reasoning" in payload, false);
+    else assert.equal(payload.include_reasoning, false);
+  }
+});
