@@ -2,12 +2,13 @@ import { createHash } from "node:crypto";
 import { conversationalTurn } from "@/lib/songsmith/conversation";
 import { parseChat, type ChatInput } from "@/lib/songsmith/schema";
 import { createGroqProvider } from "@/lib/songsmith/provider.mjs";
+import { DEFAULT_SONGSMITH_MODEL, isSongsmithModelId } from "@/lib/songsmith/models";
 
 export const runtime = "nodejs";
 export const maxDuration = 20;
 
 const MAX_BODY_BYTES = 48 * 1024;
-const FREE_GROQ_MODEL = "openai/gpt-oss-120b";
+const FREE_GROQ_MODEL = DEFAULT_SONGSMITH_MODEL;
 const attempts = new Map<string, number[]>();
 const fields = ["occasion", "recipient", "language", "genre", "mood", "vocals", "story", "duration", "wishes", "title"] as const;
 type Action = "chat" | "generate";
@@ -45,7 +46,7 @@ function failureCategory(error: unknown): FallbackCategory {
   return "internal_processing";
 }
 
-function logFallback(category: FallbackCategory, error?: unknown) {
+function logFallback(category: FallbackCategory, error?: unknown, model = FREE_GROQ_MODEL) {
   const statusCode = error && typeof error === "object" && "status" in error && typeof error.status === "number" ? error.status : null;
   const code = error instanceof Error && ["AI_RATE_LIMITED", "AI_AUTH_FAILED", "AI_MODEL_ERROR", "AI_SCHEMA_INVALID", "AI_RESPONSE_INVALID", "AI_RESPONSE_TRUNCATED", "AI_INPUT_TOO_LARGE", "AI_NOT_CONFIGURED", "AI_CONFIG_INVALID", "AI_PROVIDER_UNAVAILABLE", "TimeoutError", "AbortError"].includes(error.message) ? error.message : null;
   const details = error && typeof error === "object" && "safeDiagnostic" in error && error.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic as Record<string, unknown> : {};
@@ -53,7 +54,7 @@ function logFallback(category: FallbackCategory, error?: unknown) {
   const providerCode = typeof details.code === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(details.code) ? details.code : null;
   const promptChars = typeof details.promptChars === "number" && Number.isSafeInteger(details.promptChars) && details.promptChars >= 0 && details.promptChars <= 12_000 ? details.promptChars : null;
   console.error("Songsmith AI request fell back", {
-    category, model: FREE_GROQ_MODEL, statusCode, code,
+    category, model: isSongsmithModelId(model) ? model : FREE_GROQ_MODEL, statusCode, code,
     stage: safe(details.stage, ["provider_http", "schema_validation", "response_body", "response_json", "model_completion", "model_content"]),
     field: safe(details.field, ["root", "briefing", "artifacts", "nextField", "titles", "briefing.occasion", "briefing.recipient", "briefing.language", "briefing.genre", "briefing.mood", "briefing.vocals", "briefing.story", "briefing.duration", "briefing.wishes", "briefing.title", "artifacts.lyrics", "artifacts.style", "reply", "titles.0", "titles.1", "titles.2"]),
     reason: safe(details.reason, ["not_object", "keys_mismatch", "invalid_value", "over_limit_or_not_array", "not_string", "over_limit", "control_character", "missing", "over_byte_limit", "invalid_envelope", "missing_or_over_limit", "invalid_json"]),
@@ -117,15 +118,22 @@ export async function POST(request: Request) {
     const raw = JSON.parse(Buffer.concat(chunks.map((part) => Buffer.from(part)), size).toString("utf8")) as Record<string, unknown>;
     if (!raw || typeof raw !== "object" || Array.isArray(raw) || (raw.action !== "chat" && raw.action !== "generate")) return safeResponse({ message: "Die Anfrage ist ungültig." }, 400);
     const action = raw.action as Action;
+    const requestedModel = raw.model;
     const chat = { ...raw };
     delete chat.action;
+    delete chat.model;
     const input = parseChat(chat);
+    const isPreview = process.env.VERCEL_ENV === "preview";
+    if (isPreview && requestedModel !== undefined && !isSongsmithModelId(requestedModel)) return safeResponse({ message: "Das gewählte Preview-Modell ist nicht freigegeben." }, 400);
+    const selectedModel = isPreview && isSongsmithModelId(requestedModel)
+      ? requestedModel
+      : (process.env.SONGSMITH_AI_MODEL || FREE_GROQ_MODEL);
     if (!input.aiConsent) { logFallback("consent_missing"); return safeResponse(fallback(input, action, "consent_missing")); }
     if (process.env.SONGSMITH_AI_ENABLED !== "true") { logFallback("ai_disabled"); return safeResponse(fallback(input, action, "ai_disabled")); }
     if (!process.env.GROQ_API_KEY) { logFallback("missing_configuration"); return safeResponse(fallback(input, action, "missing_configuration")); }
-    if (process.env.SONGSMITH_AI_MODEL && process.env.SONGSMITH_AI_MODEL !== FREE_GROQ_MODEL) { logFallback("model_not_allowed"); return safeResponse(fallback(input, action, "model_not_allowed")); }
+    if (!isSongsmithModelId(selectedModel) || (!isPreview && selectedModel !== FREE_GROQ_MODEL)) { logFallback("model_not_allowed"); return safeResponse(fallback(input, action, "model_not_allowed")); }
     try {
-      const respond = createGroqProvider({ apiKey: process.env.GROQ_API_KEY, model: FREE_GROQ_MODEL });
+      const respond = createGroqProvider({ apiKey: process.env.GROQ_API_KEY, model: selectedModel });
       const modelTurn = await respond({ ...input, action });
       const briefing = Object.fromEntries(fields.map((field) => [field, modelTurn.briefing[field] || input.briefing[field]]));
       const artifacts = { lyrics: modelTurn.artifacts.lyrics || input.artifacts.lyrics, style: modelTurn.artifacts.style || input.artifacts.style };
@@ -133,7 +141,7 @@ export async function POST(request: Request) {
       return safeResponse({ ...modelTurn, briefing, artifacts });
     } catch (error) {
       const category = failureCategory(error);
-      logFallback(category, error);
+      logFallback(category, error, selectedModel);
       return safeResponse(fallback(input, action, category));
     }
   } catch {
