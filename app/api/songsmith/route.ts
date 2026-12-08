@@ -50,12 +50,20 @@ function logFallback(category: FallbackCategory, error?: unknown) {
   const code = error instanceof Error && ["AI_RATE_LIMITED", "AI_AUTH_FAILED", "AI_MODEL_ERROR", "AI_SCHEMA_INVALID", "AI_RESPONSE_INVALID", "AI_RESPONSE_TRUNCATED", "AI_INPUT_TOO_LARGE", "AI_NOT_CONFIGURED", "AI_CONFIG_INVALID", "AI_PROVIDER_UNAVAILABLE", "TimeoutError", "AbortError"].includes(error.message) ? error.message : null;
   const details = error && typeof error === "object" && "safeDiagnostic" in error && error.safeDiagnostic && typeof error.safeDiagnostic === "object" ? error.safeDiagnostic as Record<string, unknown> : {};
   const safe = (value: unknown, allowed: string[]) => typeof value === "string" && allowed.includes(value) ? value : null;
+  const providerCode = typeof details.code === "string" && /^[a-zA-Z0-9_-]{1,64}$/.test(details.code) ? details.code : null;
+  const promptChars = typeof details.promptChars === "number" && Number.isSafeInteger(details.promptChars) && details.promptChars >= 0 && details.promptChars <= 12_000 ? details.promptChars : null;
   console.error("Songsmith AI request fell back", {
     category, model: FREE_GROQ_MODEL, statusCode, code,
-    stage: safe(details.stage, ["schema_validation", "response_body", "response_json", "model_completion", "model_content"]),
+    stage: safe(details.stage, ["provider_http", "schema_validation", "response_body", "response_json", "model_completion", "model_content"]),
     field: safe(details.field, ["root", "briefing", "artifacts", "nextField", "titles", "briefing.occasion", "briefing.recipient", "briefing.language", "briefing.genre", "briefing.mood", "briefing.vocals", "briefing.story", "briefing.duration", "briefing.wishes", "briefing.title", "artifacts.lyrics", "artifacts.style", "reply", "titles.0", "titles.1", "titles.2"]),
     reason: safe(details.reason, ["not_object", "keys_mismatch", "invalid_value", "over_limit_or_not_array", "not_string", "over_limit", "control_character", "missing", "over_byte_limit", "invalid_envelope", "missing_or_over_limit", "invalid_json"]),
     finishReason: safe(details.finishReason, ["length"]),
+    providerType: safe(details.type, ["invalid_request_error", "authentication_error", "permission_error", "rate_limit_error", "server_error"]),
+    providerCode,
+    providerParam: safe(details.param, ["model", "messages", "response_format", "reasoning_effort", "reasoning_format", "include_reasoning", "max_completion_tokens", "temperature", "top_p"]),
+    providerReason: safe(details.reason, ["reasoning_format_rejected", "reasoning_effort_rejected", "structured_output_rejected", "token_limit_rejected", "sampling_parameter_rejected", "provider_rejected_request"]),
+    promptChars, maxInputChars: 12_000, maxHistory: 8, maxCompletionTokens: 1_800,
+    reasoningEffort: "low", includeReasoning: false, responseFormat: "json_schema_strict",
   });
 }
 
