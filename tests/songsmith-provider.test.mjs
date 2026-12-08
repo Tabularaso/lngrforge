@@ -64,8 +64,8 @@ test("provider failures expose only categories and invalid credentials are rejec
   await assert.rejects(() => unauthorized(input), (error) => error.message === "AI_AUTH_FAILED" && error.status === 401);
   const modelError = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async () => new Response(JSON.stringify({ error: { type: "invalid_request_error", code: "unsupported_value", param: "reasoning_format", message: "Unsupported reasoning_format for secret synthetic content" } }), { status: 400 }) });
   await assert.rejects(() => modelError(input), (error) => error.message === "AI_MODEL_ERROR" && error.status === 400 && error.safeDiagnostic?.stage === "provider_http" && error.safeDiagnostic?.type === "invalid_request_error" && error.safeDiagnostic?.code === "unsupported_value" && error.safeDiagnostic?.param === "reasoning_format" && error.safeDiagnostic?.reason === "reasoning_format_rejected" && !JSON.stringify(error.safeDiagnostic).includes("secret"));
-  const truncated = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", fetchImpl: async () => new Response(JSON.stringify({ choices: [{ finish_reason: "length", message: { content: "{}" } }] }), { status: 200 }) });
-  await assert.rejects(() => truncated(input), (error) => error.message === "AI_RESPONSE_TRUNCATED" && error.safeDiagnostic?.finishReason === "length");
+  const truncated = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", model: "qwen/qwen3.8-27b", fetchImpl: async () => new Response(JSON.stringify({ usage: { prompt_tokens: 120, completion_tokens: 3600, total_tokens: 3720, completion_tokens_details: { reasoning_tokens: 500 } }, choices: [{ finish_reason: "length", message: { content: "{}" } }] }), { status: 200 }) });
+  await assert.rejects(() => truncated(input), (error) => error.message === "AI_RESPONSE_TRUNCATED" && error.safeDiagnostic?.finishReason === "length" && error.safeDiagnostic?.completionTokens === 3600 && error.safeDiagnostic?.reasoningTokens === 500);
 });
 
 test("provider never sends more than the supported conversation slice or accepted input budget", async () => {
@@ -170,10 +170,23 @@ test("preview candidate models keep strict JSON and send only compatible reasoni
     const result = await provider(input);
     assert.equal(result.model, model);
     assert.equal(payload.model, model);
-    assert.equal(payload.max_completion_tokens, AI_LIMITS.maxOutputTokens);
+    assert.equal(payload.max_completion_tokens, model === "qwen/qwen3.8-27b" ? AI_LIMITS.qwenPreviewMaxOutputTokens : AI_LIMITS.maxOutputTokens);
     assert.equal(payload.response_format.json_schema.strict, true);
     assert.equal(payload.reasoning_effort, "low");
     if (model === "qwen/qwen3.8-27b") assert.equal("include_reasoning" in payload, false);
     else assert.equal(payload.include_reasoning, false);
   }
+});
+
+
+test("successful completions expose safe finish reason and optional reasoning token count", async () => {
+  const provider = createGroqProvider({ apiKey: "synthetic-test-api-key-long-enough", model: "qwen/qwen3.8-27b", fetchImpl: async () => new Response(JSON.stringify({
+    model: "qwen/qwen3.8-27b",
+    usage: { prompt_tokens: 120, completion_tokens: 90, total_tokens: 210, completion_tokens_details: { reasoning_tokens: 12 } },
+    choices: [{ finish_reason: "stop", message: { content: JSON.stringify(turn) } }],
+  }), { status: 200 }) });
+  const result = await provider(input);
+  assert.equal(result.finishReason, "stop");
+  assert.equal(result.maxCompletionTokens, AI_LIMITS.qwenPreviewMaxOutputTokens);
+  assert.equal(result.usage.reasoningTokens, 12);
 });
