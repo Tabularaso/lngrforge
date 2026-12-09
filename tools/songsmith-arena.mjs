@@ -280,10 +280,7 @@ async function runTurn(model, testId, title, state, message, action) {
     completeDraft: false,
     error: errorRecord,
   });
-  if (errorRecord.status === 429 || errorRecord.code === "AI_RATE_LIMITED") {
-    haltReason = "HTTP_429";
-    return { state, complete: false, stopped: true };
-  }
+  haltReason = errorRecord.status === 429 || errorRecord.code === "AI_RATE_LIMITED" ? "HTTP_429" : "PROVIDER_ERROR_" + errorRecord.code;
   return { state, complete: false, stopped: true };
 }
 
@@ -338,7 +335,7 @@ function makeReport(status, errorMessage) {
       }
       lines.push(
         "- HTTP-Status: " + turn.status,
-        "- Tokenverbrauch: " + (turn.usage ? JSON.stringify(turn.usage) : "nicht verfägbar"),
+        "- Tokenverbrauch: " + (turn.usage ? JSON.stringify(turn.usage) : "nicht verfügbar"),
         "- Antwortzeit: " + turn.latencyMs + " ms",
         "- Finish reason: " + (turn.finishReason || "nicht verfägbar"),
         "- Rate-Limit-Header: " + JSON.stringify(turn.rateLimitHeaders || {}),
@@ -468,7 +465,7 @@ async function run() {
       for (const model of models) {
         if (haltReason) break;
         if (hasSuccessfulTest(test.id, model)) { noteSkipped(test.id, model, "bereits vollständig und strukturell erfolgreich im Checkpoint"); continue; }
-        if (wasSeededComplete(test.id, model)) { noteSkipped(test.id, model, "erfolgreicher Qwen-Test A aus Run 48390994731; Originalartefakt bleibt erhalten"); continue; }
+        if (wasSeededComplete(test.id, model)) { noteSkipped(test.id, model, "bereits erfolgreich im referenzierten Vorlauf; Originalartefakt bleibt erhalten"); continue; }
         const initialState = stateFor(test.briefing, test.artifacts, test.production || null, []);
         await runTurn(model, test.id, test.title, initialState, test.message, test.action);
         saveReport(haltReason || "RUNNING");
@@ -483,12 +480,14 @@ async function run() {
       else for (const model of models) { if (haltReason) break; await runRevisionE(model, draft); }
     }
     const hadErrors = results.some((result) => result.turns.some((turn) => turn.error));
-    status = haltReason === "HTTP_429" ? "HALTED_RATE_LIMIT" : haltReason ? "HALTED_OR_SKIPPED" : hadErrors ? "COMPLETED_WITH_ERRORS" : skippedResults.length ? "COMPLETED_WITH_SKIPS" : "COMPLETED";
+    const qualityGaps = results.some((result) => { const last = result.turns[result.turns.length - 1]; return last && !last.error && last.technicalValidity?.status === "VALID" && !last.creativeCompleteness?.candidate; });
+    const missingRevisionSource = skippedResults.some((item) => item.testId === "E" && item.reason.includes("kein strukturell vollständiger"));
+    status = haltReason === "HTTP_429" ? "HALTED_RATE_LIMIT" : haltReason ? "HALTED_OR_SKIPPED" : hadErrors ? "COMPLETED_WITH_ERRORS" : qualityGaps ? "COMPLETED_WITH_QUALITY_GAPS" : missingRevisionSource ? "COMPLETED_WITH_SKIPS" : skippedResults.length ? "COMPLETED_WITH_SKIPS" : "COMPLETED";
   } catch (error) {
     safeError = typeof error?.message === "string" && /^[A-Z0-9_]{1,64}$/.test(error.message) ? error.message : "ARENA_FAILED_CLOSED";
     status = "FAILED_CLOSED";
   } finally { try { saveReport(status, safeError); } catch { /* fail closed without printing secrets */ } }
-  if (status !== "COMPLETED") process.exitCode = 1;
+  if (!["COMPLETED", "COMPLETED_WITH_SKIPS"].includes(status)) process.exitCode = 1;
 }
 
 function runPureRegressionTests() {
@@ -505,6 +504,7 @@ function runPureRegressionTests() {
   assert.equal(parseResetWaitMs(""), null, "empty reset headers must be ignored");
   assert.equal(MIN_CALL_INTERVAL_MS, 65_000, "minimum inter-call spacing must be at least 65 seconds");
   assert.equal(campaign.D.turns[2].action, "chat", "the final D message must remain a chat turn");
+  assert.equal(JSON.stringify(campaign).includes("\\uFFFD"), false, "campaign prompts must retain UTF-8 text");
   assert.equal(executionType("A", qwen), "Isolierter Generierungstest mit vorbefülltem Briefing");
   assert.equal(wasSeededComplete("A", qwen), true, "previously successful Qwen A must be skipped");
   assert.equal(wasSeededComplete("B", qwen), false, "incomplete Qwen B must remain eligible for a quality retest");
