@@ -85,7 +85,7 @@ function selectedHeaders(response) {
 function safeDiagnostic(error) {
   const data = error && typeof error === "object" ? error.safeDiagnostic : null;
   if (!data || typeof data !== "object") return null;
-  const allowed = ["stage", "type", "code", "param", "reason", "finishReason", "promptChars", "promptTokens", "completionTokens", "totalTokens", "reasoningTokens", "requestedModel", "limitWindow", "limitScope", "limitHeaders"];
+  const allowed = ["stage", "type", "code", "param", "reason", "finishReason", "promptChars", "promptTokens", "completionTokens", "totalTokens", "reasoningTokens", "field", "requestedModel", "limitWindow", "limitScope", "limitHeaders"];
   return Object.fromEntries(allowed.filter((key) => data[key] !== undefined).map((key) => [key, data[key]]));
 }
 
@@ -294,7 +294,9 @@ async function runTurn(model, testId, title, state, message, action) {
   if (errorRecord.status === 429 || errorRecord.code === "AI_RATE_LIMITED") {
     if (errorRecord.safeDiagnostic?.limitScope === "model") modelRateLimitBlocks.set(model.id, errorRecord.safeDiagnostic);
     else haltReason = "HTTP_429_SHARED_OR_SCOPE_UNKNOWN";
-  } else haltReason = "PROVIDER_ERROR_" + errorRecord.code;
+  } else if (["AI_AUTH_FAILED", "AI_PROVIDER_UNAVAILABLE"].includes(errorRecord.code)) {
+    haltReason = "PROVIDER_ERROR_" + errorRecord.code;
+  }
   return { state, complete: false, stopped: true };
 }
 
@@ -338,6 +340,7 @@ function makeReport(status, errorMessage) {
       const turn = result.turns[index];
       lines.push("### Gesprächsschritt " + (index + 1), "", "**DU**", "", fence(turn.message, "text"), "");
       if (turn.error) {
+        if (typeof turn.rawModelResponse === "string") lines.push("**Unveränderte Modellantwort vor Adaptervalidierung**", "", fence(turn.rawModelResponse, "json"), "");
         lines.push("**THE SONGSMITH - technischer Ausgang**", "", fence(turn.error, "json"), "");
       } else {
         lines.push("**THE SONGSMITH - unveränderte vollständige Modellantwort**", "", fence(turn.rawModelResponse, "json"), "");
