@@ -9,6 +9,7 @@ import { parseChat } from "../lib/songsmith/schema.ts";
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CAMPAIGN_FILE = path.join(ROOT, "tests/fixtures/songsmith-arena-campaign.json");
 const REPORT_FILE = process.env.SONGSMITH_ARENA_REPORT || path.join(ROOT, "songsmith-arena-report.md");
+const STATE_FILE = process.env.SONGSMITH_ARENA_STATE || path.join(ROOT, "songsmith-arena-state.json");
 const SOURCE_COMMIT = process.env.SONGSMITH_ARENA_SOURCE_COMMIT || "b95a3016a0ffc7ea7add6ad2f5cffe70f6bdda78";
 const MODELS = [
   { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B", maxTokens: 3600 },
@@ -26,10 +27,16 @@ const RATE_LIMIT_HEADERS = [
 ];
 const apiKey = process.env.GROQ_API_KEY;
 const campaign = JSON.parse(fs.readFileSync(CAMPAIGN_FILE, "utf8"));
-const results = [];
+let results = [];
+let skippedResults = [];
 let haltReason = null;
+let progressNote = null;
 const rateLimitSnapshots = new Map();
 const RATE_LIMIT_SNAPSHOT_TTL_MS = 60_000;
+const MIN_CALL_INTERVAL_MS = 65_000;
+const MAX_RATE_LIMIT_WAIT_MS = 5 * 60_000;
+let lastProviderCallAt = 0;
+let lastProviderModelId = null;
 
 function assertSafeRuntime() {
   if (!apiKey || typeof apiKey !== "string" || apiKey.length < 20 || apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
@@ -96,7 +103,7 @@ function updateRateLimitSnapshot(modelId, headers, receivedAt = Date.now()) {
     rateLimitSnapshots.delete(modelId);
     return;
   }
-  rateLimitSnapshots.set(modelId, { remainingRequests, remainingTokens, receivedAt });
+  rateLimitSnapshots.set(modelId, { remainingRequests, remainingTokens, headers, receivedAt });
 }
 
 function rateLimitGuard(model, now = Date.now()) {
@@ -168,16 +175,35 @@ function appendResult(model, testId, title, action, message, record) {
   console.log("Finished " + testId + " with " + model.id + "; tokens=" + JSON.stringify(record.usage) + "; finish=" + (record.finishReason || "unknown"));
 }
 
-async function waitBetweenCalls() {
-  await new Promise((resolve) => setTimeout(resolve, 35_000));
+function parseResetWaitMs(raw) {
+  if (typeof raw !== "string" || !raw.trim()) return null;
+  const value = raw.trim();
+  if (/^\d+(?:\.\d+)?$/.test(value)) return Number(value) * 1000;
+  const parts = [...value.matchAll(/(\d+(?:\.\d+)?)(h|m|s)/g)];
+  if (!parts.length || parts.map((part) => part[0]).join("") !== value) return null;
+  return parts.reduce((total, part) => total + Number(part[1]) * ({ h: 3_600_000, m: 60_000, s: 1000 }[part[2]]), 0);
+}
+
+async function waitBetweenCalls(model) {
+  if (!lastProviderCallAt) return true;
+  let waitMs = Math.max(0, MIN_CALL_INTERVAL_MS - (Date.now() - lastProviderCallAt));
+  const snapshot = rateLimitSnapshots.get(model.id);
+  if (snapshot && lastProviderModelId === model.id && Date.now() - snapshot.receivedAt <= RATE_LIMIT_SNAPSHOT_TTL_MS) {
+    const depleted = snapshot.remainingRequests === 0 || (snapshot.remainingTokens !== null && snapshot.remainingTokens < model.maxTokens);
+    if (depleted) {
+      const reset = Math.max(parseResetWaitMs(snapshot.headers["x-ratelimit-reset-requests"]) || 0, parseResetWaitMs(snapshot.headers["x-ratelimit-reset-tokens"]) || 0, parseResetWaitMs(snapshot.headers["retry-after"]) || 0);
+      if (reset) waitMs = Math.max(waitMs, reset + 1000);
+    }
+  }
+  if (waitMs > MAX_RATE_LIMIT_WAIT_MS) { haltReason = "RATE_LIMIT_RESET_EXCEEDS_FIVE_MINUTES"; return false; }
+  if (waitMs > 0) await new Promise((resolve) => setTimeout(resolve, waitMs));
+  return true;
 }
 
 async function runTurn(model, testId, title, state, message, action) {
-  const guard = rateLimitGuard(model);
-  if (guard) {
-    haltReason = "RATE_LIMIT_GUARD_" + guard;
-    return { state, complete: false, stopped: true };
-  }
+  if (!(await waitBetweenCalls(model))) return { state, complete: false, stopped: true };
+  lastProviderCallAt = Date.now();
+  lastProviderModelId = model.id;
   const input = parseInput(state, message);
   const capture = { status: null, model: model.id, usage: null, finishReason: null, rawContent: null, headers: {}, latencyMs: null };
   const respond = createGroqProvider({
@@ -282,9 +308,12 @@ function makeReport(status, errorMessage) {
     "- Technischer Lauf: " + (process.env.GITHUB_RUN_ID ? "GitHub Actions Run " + process.env.GITHUB_RUN_ID : "lokaler Runner"),
     "- A-C: isolierte Generierungstests mit vorbefülltem Briefing",
     "- Kreative Vollständigkeit: struktureller Heuristikindikator; keine automatische Qualitätsgarantie",
+    "- Auswahl: " + (process.env.SONGSMITH_ARENA_CASES || "A,B,C,D,E") + " / " + (process.env.SONGSMITH_ARENA_MODELS || "both"),
     "",
   ];
   if (haltReason) lines.push("- Haltgrund: " + haltReason, "");
+  if (progressNote) lines.push("- Fortschritt: " + progressNote, "");
+  for (const skipped of skippedResults) lines.push("- Übersprungen: Test " + skipped.testId + " / " + skipped.model + " — " + skipped.reason);
   if (errorMessage) lines.push("- Sicherer Fehlercode: " + errorMessage, "");
   if (results.length === 0) lines.push("Es wurde kein Modellaufruf gestartet.", "");
   for (const result of results) {
@@ -321,95 +350,170 @@ function makeReport(status, errorMessage) {
   return lines.join("\n");
 }
 
+function checkpointPayload() {
+  return { version: 1, sourceCommit: SOURCE_COMMIT, campaignVersion: campaign.version, updatedAt: new Date().toISOString(), results, skippedResults };
+}
+
+function saveCheckpoint() {
+  const checkpoint = JSON.stringify(checkpointPayload(), null, 2);
+  if (apiKey && checkpoint.includes(apiKey)) throw new Error("CHECKPOINT_SECRET_GUARD");
+  fs.writeFileSync(STATE_FILE, checkpoint, { encoding: "utf8", mode: 0o600 });
+}
+
+function loadCheckpoint() {
+  if (!fs.existsSync(STATE_FILE)) return;
+  const saved = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
+  if (!saved || saved.version !== 1 || saved.campaignVersion !== campaign.version || !Array.isArray(saved.results)) throw new Error("CHECKPOINT_INVALID");
+  if (saved.sourceCommit !== SOURCE_COMMIT) { progressNote = "Älterer Checkpoint wegen geändertem Quellstand ignoriert."; return; }
+  results = saved.results;
+  skippedResults = Array.isArray(saved.skippedResults) ? saved.skippedResults : [];
+  progressNote = "Checkpoint geladen; erfolgreiche Tests werden nicht wiederholt.";
+}
+
 function saveReport(status, errorMessage) {
   const report = makeReport(status, errorMessage);
   if (apiKey && report.includes(apiKey)) throw new Error("REPORT_SECRET_GUARD");
   fs.writeFileSync(REPORT_FILE, report, { encoding: "utf8", mode: 0o600 });
+  saveCheckpoint();
 }
+
 
 function freshState() {
   return stateFor(Object.fromEntries(FIELDS.map((field) => [field, ""])), { lyrics: "", style: "" }, null, []);
 }
 
+function selectedCases() {
+  const allowed = new Set(["A", "B", "C", "D", "E"]);
+  const values = (process.env.SONGSMITH_ARENA_CASES || "A,B,C,D,E").split(",").map((value) => value.trim().toUpperCase()).filter(Boolean);
+  if (!values.length || values.some((value) => !allowed.has(value))) throw new Error("CASE_SELECTION_INVALID");
+  return [...new Set(values)];
+}
+
+function selectedModels() {
+  const selection = (process.env.SONGSMITH_ARENA_MODELS || "both").trim().toLowerCase();
+  if (selection === "qwen") return [MODELS[0]];
+  if (selection === "gpt-oss") return [MODELS[1]];
+  if (selection === "both") return MODELS;
+  throw new Error("MODEL_SELECTION_INVALID");
+}
+
+function hasSuccessfulTest(testId, model) {
+  return results.some((result) => result.testId === testId && result.model === model.id
+    && result.turns.some((turn) => turn.technicalValidity?.status === "VALID" && turn.creativeCompleteness?.candidate === true));
+}
+
+function seededCompletedPairs() {
+  return new Set((process.env.SONGSMITH_ARENA_PRECOMPLETED || "qwen:A").split(",").map((value) => value.trim().toLowerCase()).filter(Boolean));
+}
+
+function wasSeededComplete(testId, model) {
+  const aliases = model.id === MODELS[0].id ? ["qwen", model.id] : ["gpt-oss", model.id];
+  const completed = seededCompletedPairs();
+  return aliases.some((alias) => completed.has(alias + ":" + testId.toLowerCase()));
+}
+
+function noteSkipped(testId, model, reason) {
+  if (!skippedResults.some((item) => item.testId === testId && item.model === model.id && item.reason === reason)) skippedResults.push({ testId, model: model.id, reason });
+}
+
+function qwenDraftC() {
+  const result = results.find((entry) => entry.testId === "C" && entry.model === MODELS[0].id);
+  if (!result) return null;
+  for (let i = result.turns.length - 1; i >= 0; i -= 1) {
+    const turn = result.turns[i];
+    if (turn.technicalValidity?.status === "VALID" && turn.creativeCompleteness?.candidate && turn.serverCompatibleTurn) {
+      const test = campaign.stageOne.find((item) => item.id === "C");
+      return { state: stateFor(turn.serverCompatibleTurn.briefing, turn.serverCompatibleTurn.artifacts, test.production || null, [
+        { role: "user", content: test.message }, { role: "assistant", content: turn.serverCompatibleTurn.reply },
+      ]), assistantReply: turn.serverCompatibleTurn.reply };
+    }
+  }
+  return null;
+}
+
+async function runConversationD(model) {
+  if (hasSuccessfulTest("D", model)) { noteSkipped("D", model, "bereits vollständig und strukturell erfolgreich im Checkpoint"); return; }
+  let current = freshState(), history = [];
+  for (const step of campaign.D.turns) {
+    if (haltReason) return;
+    if (step.conditional && hasCreativelyCompleteDraft(current.artifacts)) break;
+    const response = await runTurn(model, "D", campaign.D.title, current, step.message, step.action);
+    if (response.stopped || haltReason) return;
+    current = response.state;
+    if (response.assistantReply !== undefined) history = addHistory(history, step.message, response.assistantReply);
+    current = { ...current, history };
+    saveReport("RUNNING");
+    if (response.complete) break;
+  }
+}
+
+async function runRevisionE(model, draft) {
+  if (hasSuccessfulTest("E", model)) { noteSkipped("E", model, "bereits vollständig und strukturell erfolgreich im Checkpoint"); return; }
+  const test = campaign.stageOne.find((item) => item.id === "C");
+  const history = [{ role: "user", content: test.message }, { role: "assistant", content: draft.assistantReply || "A complete draft is available in artifacts." }];
+  const state = stateFor(draft.state.briefing, draft.state.artifacts, draft.state.production, history);
+  await runTurn(model, "E", campaign.E.title, state, campaign.E.message, campaign.E.action);
+  if (!haltReason) saveReport("RUNNING");
+}
+
 async function run() {
-  let status = "RUNNING";
-  let safeError = null;
-  let stageOneComplete = true;
+  let status = "RUNNING", safeError = null;
   try {
     assertSafeRuntime();
-    const qwen = MODELS[0];
-    let cState = null;
-    for (const index in campaign.stageOne) {
+    loadCheckpoint();
+    const cases = selectedCases(), models = selectedModels();
+    for (const test of campaign.stageOne) {
       if (haltReason) break;
-      const test = campaign.stageOne[index];
-      const initialState = stateFor(test.briefing, test.artifacts, test.production || null, []);
-      const result = await runTurn(qwen, test.id, test.title, initialState, test.message, test.action);
-      if (test.id === "C") cState = { state: result.state, userMessage: test.message, assistantReply: result.assistantReply || "" };
-      if (!result.complete) stageOneComplete = false;
-      saveReport(haltReason || "RUNNING");
-      if (haltReason) break;
-      if (Number(index) < campaign.stageOne.length - 1) await waitBetweenCalls();
-    }
-    if (!haltReason && stageOneComplete && cState && hasCreativelyCompleteDraft(cState.state.artifacts)) {
-      for (const model of MODELS) {
+      if (!cases.includes(test.id)) continue;
+      for (const model of models) {
         if (haltReason) break;
-        let current = freshState();
-        let history = [];
-        for (const step of campaign.D.turns) {
-          if (haltReason) break;
-          if (step.conditional && hasCreativelyCompleteDraft(current.artifacts)) break;
-          const response = await runTurn(model, "D", campaign.D.title, current, step.message, step.action);
-          if (response.stopped || haltReason) break;
-          current = response.state;
-          if (response.assistantReply !== undefined) history = addHistory(history, step.message, response.assistantReply);
-          current = { ...current, history };
-          saveReport(haltReason || "RUNNING");
-          const nextStep = campaign.D.turns[campaign.D.turns.indexOf(step) + 1];
-          const nextWillBeSkipped = nextStep && nextStep.conditional && hasCreativelyCompleteDraft(current.artifacts);
-          if (nextStep && !nextWillBeSkipped) await waitBetweenCalls();
-        }
-        if (haltReason) break;
-        const eHistory = [
-          { role: "user", content: campaign.stageOne[2].message },
-          { role: "assistant", content: cState.assistantReply || "A complete draft is available in artifacts." },
-        ];
-        const eState = stateFor(cState.state.briefing, cState.state.artifacts, cState.state.production, eHistory);
-        const eResponse = await runTurn(model, "E", campaign.E.title, eState, campaign.E.message, campaign.E.action);
-        if (haltReason) break;
+        if (hasSuccessfulTest(test.id, model)) { noteSkipped(test.id, model, "bereits vollständig und strukturell erfolgreich im Checkpoint"); continue; }
+        if (wasSeededComplete(test.id, model)) { noteSkipped(test.id, model, "erfolgreicher Qwen-Test A aus Run 48390994731; Originalartefakt bleibt erhalten"); continue; }
+        const initialState = stateFor(test.briefing, test.artifacts, test.production || null, []);
+        await runTurn(model, test.id, test.title, initialState, test.message, test.action);
         saveReport(haltReason || "RUNNING");
-        if (model !== MODELS[MODELS.length - 1]) await waitBetweenCalls();
       }
-    } else if (!haltReason) {
-      haltReason = "STAGE_A_TO_C_NOT_ALL_COMPLETE; D_AND_E_SKIPPED";
+    }
+    if (!haltReason && cases.includes("D")) {
+      for (const model of models) { await runConversationD(model); if (haltReason) break; }
+    }
+    if (!haltReason && cases.includes("E")) {
+      const draft = qwenDraftC();
+      if (!draft) for (const model of models) noteSkipped("E", model, "kein strukturell vollständiger Qwen-C-Entwurf vorhanden");
+      else for (const model of models) { if (haltReason) break; await runRevisionE(model, draft); }
     }
     const hadErrors = results.some((result) => result.turns.some((turn) => turn.error));
-    status = haltReason === "HTTP_429" ? "HALTED_RATE_LIMIT" : haltReason ? "HALTED_OR_SKIPPED" : hadErrors ? "COMPLETED_WITH_ERRORS" : "COMPLETED";
+    status = haltReason === "HTTP_429" ? "HALTED_RATE_LIMIT" : haltReason ? "HALTED_OR_SKIPPED" : hadErrors ? "COMPLETED_WITH_ERRORS" : skippedResults.length ? "COMPLETED_WITH_SKIPS" : "COMPLETED";
   } catch (error) {
     safeError = typeof error?.message === "string" && /^[A-Z0-9_]{1,64}$/.test(error.message) ? error.message : "ARENA_FAILED_CLOSED";
     status = "FAILED_CLOSED";
-  } finally {
-    saveReport(status, safeError);
-  }
+  } finally { try { saveReport(status, safeError); } catch { /* fail closed without printing secrets */ } }
   if (status !== "COMPLETED") process.exitCode = 1;
 }
 
 function runPureRegressionTests() {
-  const qwen = MODELS[0];
-  const gpt = MODELS[1];
+  const qwen = MODELS[0], gpt = MODELS[1];
   rateLimitSnapshots.clear();
   assert.equal(rateLimitGuard(qwen, 1_000), null, "missing headers must not stop a run");
   updateRateLimitSnapshot(qwen.id, { "x-ratelimit-remaining-requests": "", "x-ratelimit-remaining-tokens": " " }, 1_000);
   assert.equal(rateLimitGuard(qwen, 1_001), null, "empty headers must not stop a run");
   updateRateLimitSnapshot(qwen.id, { "x-ratelimit-remaining-requests": "0", "x-ratelimit-remaining-tokens": "9000" }, 2_000);
   assert.equal(rateLimitGuard(gpt, 2_001), null, "Qwen limits must not be applied to GPT-OSS");
-  assert.equal(rateLimitGuard(qwen, 2_001), "REMAINING_REQUESTS_BELOW_ONE", "valid same-model exhausted request limit must stop");
+  assert.equal(rateLimitGuard(qwen, 2_001), "REMAINING_REQUESTS_BELOW_ONE", "valid same-model exhausted request limit must be recognized");
   assert.equal(rateLimitGuard(qwen, 63_000), null, "expired rate-limit snapshots must not stop a run");
+  assert.equal(parseResetWaitMs("1m5s"), 65_000, "Groq reset durations must be parsed accurately");
+  assert.equal(parseResetWaitMs(""), null, "empty reset headers must be ignored");
+  assert.equal(MIN_CALL_INTERVAL_MS, 65_000, "minimum inter-call spacing must be at least 65 seconds");
   assert.equal(campaign.D.turns[2].action, "chat", "the final D message must remain a chat turn");
   assert.equal(executionType("A", qwen), "Isolierter Generierungstest mit vorbefülltem Briefing");
+  assert.equal(wasSeededComplete("A", qwen), true, "previously successful Qwen A must be skipped");
+  assert.equal(wasSeededComplete("B", qwen), false, "incomplete Qwen B must remain eligible for a quality retest");
+  assert.deepEqual(selectedCases(), ["A", "B", "C", "D", "E"]);
+  assert.deepEqual(selectedModels().map((model) => model.id), MODELS.map((model) => model.id));
   const emptyDraft = assessCreativeCompleteness({ lyrics: "some lyrics", style: "some style" });
   assert.equal(emptyDraft.candidate, false, "non-empty artifacts alone must not count as complete");
   const structuredDraft = assessCreativeCompleteness({ lyrics: "[Verse 1]\n" + "A lyric line with enough story.\n".repeat(4) + "[Chorus]\n" + "A singable chorus line.\n".repeat(3) + "[Bridge]\nA final story line.", style: "Power metal" });
-  assert.equal(structuredDraft.candidate, true, "structured lyric plus style should pass the completeness heuristic");
+  assert.equal(structuredDraft.candidate, true);
   assert.equal(structuredDraft.status, "STRUCTURED_CANDIDATE");
   assert.match(executionType("E", gpt), /Modellübergreifender Revisionstest/);
   console.log("PASS: Songsmith arena pure regression checks (no Groq requests)");
