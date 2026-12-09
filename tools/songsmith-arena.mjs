@@ -198,7 +198,7 @@ async function runTurn(model, testId, title, state, message, action) {
     haltReason = "HTTP_429";
     return { state, complete: false, stopped: true };
   }
-  return { state, complete: false, stopped: false };
+  return { state, complete: false, stopped: true };
 }
 
 function fence(value, language) {
