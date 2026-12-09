@@ -1,0 +1,85 @@
+{
+  "version": 1,
+  "synthetic": true,
+  "stageOne": [
+    {
+      "id": "A",
+      "title": "Emotionale deutsche Lyrics",
+      "message": "Ich m�chte meiner Frau zum zehnten Hochzeitstag einen Song schenken. Wir haben uns auf einem Festival kennengelernt, viele H�hen und Tiefen durchlebt, ein Haus gebaut und eine Tochter bekommen. Ich w�rde mich jederzeit wieder f�r sie entscheiden. Der Titel lautet The Day of Destiny. Der Song soll auf Deutsch sein, emotional, aber nicht kitschig. Alle weiteren musikalischen Entscheidungen �berlasse ich dir. Erstelle direkt den vollst�ndigen Song.",
+      "briefing": {
+        "occasion": "Zehnter Hochzeitstag",
+        "recipient": "Meine Frau",
+        "language": "Deutsch",
+        "genre": "",
+        "mood": "Emotional, aber nicht kitschig",
+        "vocals": "",
+        "story": "Auf einem Festival kennengelernt; viele H�hen und Tiefen erlebt; ein Haus gebaut; eine Tochter bekommen; ich w�rde mich jederzeit wieder f�r sie entscheiden.",
+        "duration": "",
+        "wishes": "Alle weiteren musikalischen Entscheidungen sind frei.",
+        "title": "The Day of Destiny"
+      },
+      "artifacts": { "lyrics": "", "style": "" },
+      "action": "generate"
+    },
+    {
+      "id": "B",
+      "title": "Humor und bayerischer Dialekt",
+      "message": "Mein bester Freund wird 40. Er liebt Traktoren, Bier, Heavy Metal und Country. Mach daraus einen richtig lustigen bayerischen Geburtstagssong mit einem Refrain, den alle mitsingen k�nnen.",
+      "briefing": {
+        "occasion": "40. Geburtstag",
+        "recipient": "Mein bester Freund",
+        "language": "Bayerischer Dialekt",
+        "genre": "Heavy Metal und Country",
+        "mood": "Richtig lustig, gesellig und mitsingbar",
+        "vocals": "",
+        "story": "Der beste Freund wird 40 und liebt Traktoren, Bier, Heavy Metal und Country.",
+        "duration": "",
+        "wishes": "Ein Refrain, den alle mitsingen k�nnen.",
+        "title": ""
+      },
+      "artifacts": { "lyrics": "", "style": "" },
+      "action": "generate"
+    },
+    {
+      "id": "C",
+      "title": "Englischer Power Metal",
+      "message": "Ich brauche eine englischsprachige Power-Metal-Hymne namens The Last Tavern Standing. 185 BPM, aggressive m�nnliche Lead-Vocals, schnelle Doublebass, melodische Gitarrensoli, orchestrale Elemente und einen gewaltigen Refrain mit mehrstimmigem M�nnerchor. Inhaltlich geht es um eine Gruppe Abenteurer, die nach dem Ende der Welt in der letzten noch stehenden Taverne gemeinsam feiern. Keine melancholische Ballade, sondern pure Energie und epischer Wahnsinn. Erstelle vollst�ndige Lyrics und einen Style-Prompt.",
+      "briefing": {
+        "occasion": "",
+        "recipient": "Eine Gruppe Abenteurer",
+        "language": "English",
+        "genre": "Power Metal",
+        "mood": "Pure energy, epic madness; not melancholic",
+        "vocals": "Aggressive male lead vocals; layered male choir in the chorus",
+        "story": "A group of adventurers celebrates together in the last tavern still standing after the end of the world.",
+        "duration": "",
+        "wishes": "185 BPM; fast double bass drums; melodic guitar solos; orchestral elements; huge singalong chorus with layered male choir; no melancholic ballad.",
+        "title": "The Last Tavern Standing"
+      },
+      "production": {
+        "subgenre": "Power Metal",
+        "tempo": "185 BPM",
+        "instruments": "Fast double bass drums, melodic guitar solos, orchestral elements",
+        "dynamics": "Pure energy and epic madness; not a melancholic ballad",
+        "structure": "Huge singalong chorus with layered male choir",
+        "exclusions": "No melancholic ballad"
+      },
+      "artifacts": { "lyrics": "", "style": "" },
+      "action": "generate"
+    }
+  ],
+  "D": {
+    "title": "Gespr�chsf�hrung",
+    "turns": [
+      { "message": "Hey, ich w�rde meiner Freundin gerne einen Song schenken, aber ich habe absolut keine Ahnung von Musik und wei� auch nicht, was f�r ein Lied es werden soll. Kannst du mir helfen?", "action": "chat" },
+      { "message": "Ich m�chte einen leidenschaftlichen deutschen Rocksong �ber unsere Liebe. Mittleres Tempo.", "action": "chat" },
+      { "message": "Mach wie du meinst. Ich vertraue dir, leg los.", "action": "generate", "conditional": true }
+    ]
+  },
+  "E": {
+    "title": "�berarbeitung",
+    "message": "Der Entwurf gef�llt mir sehr gut! Mach den Refrain noch eing�ngiger und besser zum Mitsingen geeignet. Die Lyrics sollen ausschlie�lich die Geschichte der Abenteurer erz�hlen und keine Musikinstrumente erw�hnen. Behalte alle bisherigen musikalischen Vorgaben bei und gib mir den aktualisierten vollst�ndigen Song.",
+    "action": "chat"
+  }
+}
+
