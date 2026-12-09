@@ -567,7 +567,7 @@ function runPureRegressionTests() {
   assert.equal(campaign.D.turns[2].action, "chat", "the final D message must remain a chat turn");
   assert.equal(JSON.stringify(campaign).includes(String.fromCharCode(0xfffd)), false, "campaign prompts must retain UTF-8 text");
   assert.equal(executionType("A", qwen), "Isolierter Generierungstest mit vorbefülltem Briefing");
-  assert.equal(PROMPT_REVISION, "craft-quality-v3-2026-12-09");
+  assert.equal(PROMPT_REVISION, "craft-quality-v4-2026-12-09");
   const groupedResults = splitCheckpointResults([{ model: gpt.id, testId: "A", promptRevision: "legacy", turns: [{ promptRevision: "legacy" }, { promptRevision: PROMPT_REVISION }] }], "legacy");
   assert.equal(groupedResults.length, 2, "mixed prompt-version checkpoint entries must split into comparable results");
   assert.equal(groupedResults.some((result) => result.promptRevision === PROMPT_REVISION && result.turns.length === 1), true);
