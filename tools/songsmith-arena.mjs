@@ -214,10 +214,10 @@ function makeReport(status, errorMessage) {
     "",
     "- Status: " + status,
     "- Quelle: " + SOURCE_COMMIT,
-    "- Durchgef�hrt: " + new Date().toISOString(),
+    "- Durchgefährt: " + new Date().toISOString(),
     "- Modelle: Qwen 3.8 27B (max. 3.600 Ausgabetokens), GPT-OSS 120B (max. 1.800 Ausgabetokens)",
-    "- Modellauswahl: isolierte Runner-Konfiguration �ber Originalfunktion createGroqProvider",
-    "- Produktivlogik: keine App-, Deployment-, Mail-, Datenbank- oder Zahlungsaktionen; kein Systemprompt ge�ndert",
+    "- Modellauswahl: isolierte Runner-Konfiguration über Originalfunktion createGroqProvider",
+    "- Produktivlogik: keine App-, Deployment-, Mail-, Datenbank- oder Zahlungsaktionen; kein Systemprompt geändert",
     "- Retry-Regel: keine Wiederholungen; bei HTTP 429 sofortiger Halt",
     "- Technischer Lauf: " + (process.env.GITHUB_RUN_ID ? "GitHub Actions Run " + process.env.GITHUB_RUN_ID : "lokaler Runner"),
     "",
@@ -226,29 +226,29 @@ function makeReport(status, errorMessage) {
   if (errorMessage) lines.push("- Sicherer Fehlercode: " + errorMessage, "");
   if (results.length === 0) lines.push("Es wurde kein Modellaufruf gestartet.", "");
   for (const result of results) {
-    lines.push("## Test " + result.testId + " - " + result.title + " � " + result.modelLabel, "");
+    lines.push("## Test " + result.testId + " - " + result.title + " - " + result.modelLabel, "");
     lines.push("- Modell-ID: " + result.model, "- Max. Ausgabetokens: " + result.maxCompletionTokens, "");
     for (let index = 0; index < result.turns.length; index += 1) {
       const turn = result.turns[index];
-      lines.push("### Gespr�chsschritt " + (index + 1), "", "**DU**", "", fence(turn.message, "text"), "");
+      lines.push("### Gesprächsschritt " + (index + 1), "", "**DU**", "", fence(turn.message, "text"), "");
       if (turn.error) {
         lines.push("**THE SONGSMITH - technischer Ausgang**", "", fence(turn.error, "json"), "");
       } else {
-        lines.push("**THE SONGSMITH - unver�nderte vollst�ndige Modellantwort**", "", fence(turn.rawModelResponse, "json"), "");
+        lines.push("**THE SONGSMITH - unveränderte vollständige Modellantwort**", "", fence(turn.rawModelResponse, "json"), "");
         lines.push("**Antwort des serverseitigen Songsmith-Adapters**", "", fence(turn.serverCompatibleTurn, "json"), "");
         const raw = turn.parsedRawResponse;
         if (raw && raw.artifacts) {
-          lines.push("**Lyrics (unver�ndert)**", "", fence(raw.artifacts.lyrics, "text"), "");
-          lines.push("**Style-Prompt (unver�ndert)**", "", fence(raw.artifacts.style, "text"), "");
+          lines.push("**Lyrics (unverändert)**", "", fence(raw.artifacts.lyrics, "text"), "");
+          lines.push("**Style-Prompt (unverändert)**", "", fence(raw.artifacts.style, "text"), "");
         }
       }
       lines.push(
         "- HTTP-Status: " + turn.status,
-        "- Tokenverbrauch: " + (turn.usage ? JSON.stringify(turn.usage) : "nicht verf�gbar"),
+        "- Tokenverbrauch: " + (turn.usage ? JSON.stringify(turn.usage) : "nicht verfägbar"),
         "- Antwortzeit: " + turn.latencyMs + " ms",
-        "- Finish reason: " + (turn.finishReason || "nicht verf�gbar"),
+        "- Finish reason: " + (turn.finishReason || "nicht verfägbar"),
         "- Rate-Limit-Header: " + JSON.stringify(turn.rateLimitHeaders || {}),
-        "- Technische Auff�lligkeit: " + (turn.error ? JSON.stringify(turn.error) : "keine"),
+        "- Technische Auffälligkeit: " + (turn.error ? JSON.stringify(turn.error) : "keine"),
         ""
       );
     }
