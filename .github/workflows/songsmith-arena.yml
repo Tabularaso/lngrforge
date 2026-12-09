@@ -17,12 +17,6 @@ on:
           - both
           - qwen
           - gpt-oss
-  # Temporary single run, restricted to this branch and this workflow file.
-  push:
-    branches:
-      - feature/songsmith-awakening
-    paths:
-      - .github/workflows/songsmith-arena.yml
 
 permissions:
   contents: read
@@ -81,14 +75,14 @@ jobs:
         run: node --experimental-strip-types tools/songsmith-arena.mjs --self-test
 
       - name: Run selected synthetic model campaign
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        if: github.event_name == 'workflow_dispatch'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           SONGSMITH_ARENA_SOURCE_COMMIT: 7470c985f448bcce28d811cdc93a4e4b3b0b7c00
           SONGSMITH_ARENA_REPORT: ${{ github.workspace }}/songsmith-arena-report.md
           SONGSMITH_ARENA_STATE: ${{ github.workspace }}/songsmith-arena-state.json
-          SONGSMITH_ARENA_CASES: ${{ github.event_name == 'push' && 'A,B,C,D,E' || github.event.inputs.cases || 'A,B,C,D,E' }}
-          SONGSMITH_ARENA_MODELS: ${{ github.event_name == 'push' && 'gpt-oss' || github.event.inputs.models || 'both' }}
+          SONGSMITH_ARENA_CASES: ${{ github.event.inputs.cases || 'A,B,C,D,E' }}
+          SONGSMITH_ARENA_MODELS: ${{ github.event.inputs.models || 'both' }}
         run: |
           set +x
           if [ -z "${GROQ_API_KEY:-}" ]; then
