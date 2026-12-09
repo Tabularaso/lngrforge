@@ -124,18 +124,27 @@ function assessCreativeCompleteness(value) {
   const artifacts = value && value.artifacts ? value.artifacts : value || {};
   const lyrics = typeof artifacts.lyrics === "string" ? artifacts.lyrics.trim() : "";
   const style = typeof artifacts.style === "string" ? artifacts.style.trim() : "";
-  const sectionLabels = [...lyrics.matchAll(/^\s*\[([^\]\n]+)\]\s*$/gm)].map((match) => match[1].trim().toLowerCase());
-  const hasVerse = sectionLabels.some((label) => /^(verse|strophe)(\s+\d+)?$/.test(label));
-  const hasChorus = sectionLabels.some((label) => /^(chorus|refrain)(\s+\d+)?$/.test(label));
-  const hasEnoughSections = sectionLabels.length >= 3;
-  const hasSubstantialLyrics = lyrics.length >= 120;
-  const candidate = Boolean(style && hasVerse && hasChorus && hasEnoughSections && hasSubstantialLyrics);
+  const labels = [...lyrics.matchAll(/^\s*\[([^\]\n]+)\]\s*$/gm)].map((match) => match[1].trim().toLowerCase());
+  const sections = {
+    verse1: labels.some((label) => /^(verse|strophe)\s+1$/.test(label)),
+    chorus: labels.some((label) => /^(chorus|refrain)$/.test(label)),
+    verse2: labels.some((label) => /^(verse|strophe)\s+2$/.test(label)),
+    bridge: labels.some((label) => /^(bridge|middle 8)$/.test(label)),
+    finalChorus: labels.some((label) => /^(final chorus|final refrain|last chorus|last refrain)$/.test(label)),
+    repeatedChorus: labels.filter((label) => /^(chorus|refrain)$/.test(label)).length >= 2,
+  };
+  const nonemptyLines = lyrics.split(/\r?\n/).map((line) => line.trim()).filter((line) => line && !/^\[[^\]]+\]$/.test(line));
+  const hasSubstantialLyrics = lyrics.length >= 300 && nonemptyLines.length >= 10;
+  const hasRequiredSections = Object.values(sections).every(Boolean);
+  const lastLine = nonemptyLines.at(-1) || "";
+  const appearsCutOff = /(?:\b(?:und|oder|aber|weil|dass|and|or|but|because|with|of|to|the|a))[,;:]?$/i.test(lastLine);
+  const candidate = Boolean(style && hasSubstantialLyrics && hasRequiredSections && !appearsCutOff);
   return {
     status: candidate ? "STRUCTURED_CANDIDATE" : "INCOMPLETE",
     candidate,
-    heuristic: "Non-empty style, at least 120 lyric characters, and at least three labeled sections including a verse and chorus/refrain.",
-    criteria: { hasStyle: Boolean(style), lyricCharacters: lyrics.length, hasSubstantialLyrics, sectionCount: sectionLabels.length, hasVerse, hasChorus, hasEnoughSections },
-    note: "This is a structural heuristic, not a judgment of artistic quality or guaranteed creative completeness.",
+    heuristic: "Requires a style prompt, at least 300 lyric characters and 10 non-empty lyric lines, labeled Verse 1/Chorus/Verse 2/repeated Chorus/Bridge/Final Chorus, and no obvious dangling conjunction at the end. Structural screening only; not a language or artistic quality score.",
+    criteria: { hasStyle: Boolean(style), lyricCharacters: lyrics.length, nonemptyLyricLines: nonemptyLines.length, hasSubstantialLyrics, sectionCount: labels.length, sections, appearsCutOff },
+    note: "A passing structure is not proof of idiomatic language, consistency, originality, singability, emotional force, or compliance with every customer request.",
   };
 }
 
@@ -548,7 +557,8 @@ function runPureRegressionTests() {
   assert.deepEqual(selectedModels().map((model) => model.id), MODELS.map((model) => model.id));
   const emptyDraft = assessCreativeCompleteness({ lyrics: "some lyrics", style: "some style" });
   assert.equal(emptyDraft.candidate, false, "non-empty artifacts alone must not count as complete");
-  const structuredDraft = assessCreativeCompleteness({ lyrics: "[Verse 1]\n" + "A lyric line with enough story.\n".repeat(4) + "[Chorus]\n" + "A singable chorus line.\n".repeat(3) + "[Bridge]\nA final story line.", style: "Power metal" });
+  const structuredLyrics = ["[Verse 1]", "A lyric line with enough story.".repeat(3), "[Chorus]", "A singable chorus line.".repeat(3), "[Verse 2]", "The story moves on with meaning.".repeat(3), "[Chorus]", "A singable chorus line.".repeat(3), "[Bridge]", "The turning point has a clear image.".repeat(2), "[Final Chorus]", "A singable chorus line closes the story.".repeat(3)].join("\\n");
+  const structuredDraft = assessCreativeCompleteness({ lyrics: structuredLyrics, style: "Power metal" });
   assert.equal(structuredDraft.candidate, true);
   assert.equal(structuredDraft.status, "STRUCTURED_CANDIDATE");
   assert.match(executionType("E", gpt), /Modellübergreifender Revisionstest/);
