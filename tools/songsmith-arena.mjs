@@ -561,7 +561,8 @@ function runPureRegressionTests() {
   const structuredDraft = assessCreativeCompleteness({ lyrics: structuredLyrics, style: "Power metal" });
   assert.equal(structuredDraft.candidate, true);
   assert.equal(structuredDraft.status, "STRUCTURED_CANDIDATE");
-  assert.match(executionType("E", gpt), /Modellübergreifender Revisionstest/);
+  assert.match(executionType("E-cross-Qwen-to-GPT", gpt), /Modellübergreifender Revisionstest/);
+  assert.match(executionType("E", gpt), /eigenem GPT-OSS-Entwurf/);
   console.log("PASS: Songsmith arena pure regression checks (no Groq requests)");
 }
 
