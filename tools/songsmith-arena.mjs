@@ -556,7 +556,7 @@ function runPureRegressionTests() {
   assert.deepEqual(selectedModels().map((model) => model.id), MODELS.map((model) => model.id));
   const emptyDraft = assessCreativeCompleteness({ lyrics: "some lyrics", style: "some style" });
   assert.equal(emptyDraft.candidate, false, "non-empty artifacts alone must not count as complete");
-  const structuredLyrics = ["[Verse 1]", "A lyric line with enough story.\\n".repeat(3), "[Chorus]", "A singable chorus line.\\n".repeat(3), "[Verse 2]", "The story moves on with meaning.\\n".repeat(3), "[Chorus]", "A singable chorus line.".repeat(3), "[Bridge]", "The turning point has a clear image.\\n".repeat(2), "[Final Chorus]", "A singable chorus line closes the story.\\n".repeat(3)].join("\n");
+  const structuredLyrics = ["[Verse 1]", "A lyric line with enough story.\n".repeat(3), "[Chorus]", "A singable chorus line.\n".repeat(3), "[Verse 2]", "The story moves on with meaning.\n".repeat(3), "[Chorus]", "A singable chorus line.\n".repeat(3), "[Bridge]", "The turning point has a clear image.\n".repeat(2), "[Final Chorus]", "A singable chorus line closes the story.\n".repeat(3)].join("\n");
   const structuredDraft = assessCreativeCompleteness({ lyrics: structuredLyrics, style: "Power metal" });
   assert.equal(structuredDraft.candidate, true);
   assert.equal(structuredDraft.status, "STRUCTURED_CANDIDATE");
