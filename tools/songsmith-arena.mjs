@@ -135,10 +135,10 @@ function hasCreativelyCompleteDraft(artifacts) {
 }
 
 function executionType(testId, model) {
-  if (["A", "B", "C"].includes(testId)) return "Isolierter Generierungstest mit vorbef�lltem Briefing";
-  if (testId === "D") return "Mehrstufiger Gespr�chsf�hrungstest";
-  if (testId === "E" && model.id === "openai/gpt-oss-120b") return "Modell�bergreifender Revisionstest: GPT-OSS 120B �berarbeitet den Qwen 3.8 27B-Entwurf";
-  if (testId === "E") return "Revisionstest: Qwen 3.8 27B �berarbeitet den eigenen Entwurf";
+  if (["A", "B", "C"].includes(testId)) return "Isolierter Generierungstest mit vorbefülltem Briefing";
+  if (testId === "D") return "Mehrstufiger Gesprächsführungstest";
+  if (testId === "E" && model.id === "openai/gpt-oss-120b") return "Modellübergreifender Revisionstest: GPT-OSS 120B überarbeitet den Qwen 3.8 27B-Entwurf";
+  if (testId === "E") return "Revisionstest: Qwen 3.8 27B überarbeitet den eigenen Entwurf";
   return "";
 }
 
@@ -159,8 +159,8 @@ function appendResult(model, testId, title, action, message, record) {
   let existing = results.find((entry) => entry.model === model.id && entry.testId === testId);
   if (!existing) {
     const reportTitle = testId === "E" && model.id === "openai/gpt-oss-120b"
-      ? "Modell�bergreifender Revisionstest: GPT-OSS 120B �berarbeitet Qwen 3.8 27B"
-      : testId === "E" ? "Revisionstest: Qwen 3.8 27B �berarbeitet eigenen Entwurf" : title;
+      ? "Modellübergreifender Revisionstest: GPT-OSS 120B überarbeitet Qwen 3.8 27B"
+      : testId === "E" ? "Revisionstest: Qwen 3.8 27B überarbeitet eigenen Entwurf" : title;
     existing = { model: model.id, modelLabel: model.label, maxCompletionTokens: model.maxTokens, testId, title: reportTitle, executionType: executionType(testId, model), turns: [] };
     results.push(existing);
   }
@@ -274,14 +274,14 @@ function makeReport(status, errorMessage) {
     "",
     "- Status: " + status,
     "- Quelle: " + SOURCE_COMMIT,
-    "- Durchgef�hrt: " + new Date().toISOString(),
+    "- Durchgeführt: " + new Date().toISOString(),
     "- Modelle: Qwen 3.8 27B (max. 3.600 Ausgabetokens), GPT-OSS 120B (max. 1.800 Ausgabetokens)",
-    "- Modellauswahl: isolierte Runner-Konfiguration �ber Originalfunktion createGroqProvider",
-    "- Produktivlogik: keine App-, Deployment-, Mail-, Datenbank- oder Zahlungsaktionen; kein Systemprompt ge�ndert",
+    "- Modellauswahl: isolierte Runner-Konfiguration über Originalfunktion createGroqProvider",
+    "- Produktivlogik: keine App-, Deployment-, Mail-, Datenbank- oder Zahlungsaktionen; kein Systemprompt geändert",
     "- Retry-Regel: keine Wiederholungen; bei HTTP 429 sofortiger Halt",
     "- Technischer Lauf: " + (process.env.GITHUB_RUN_ID ? "GitHub Actions Run " + process.env.GITHUB_RUN_ID : "lokaler Runner"),
-    "- A-C: isolierte Generierungstests mit vorbef�lltem Briefing",
-    "- Kreative Vollst�ndigkeit: struktureller Heuristikindikator; keine automatische Qualit�tsgarantie",
+    "- A-C: isolierte Generierungstests mit vorbefülltem Briefing",
+    "- Kreative Vollständigkeit: struktureller Heuristikindikator; keine automatische Qualitätsgarantie",
     "",
   ];
   if (haltReason) lines.push("- Haltgrund: " + haltReason, "");
@@ -293,27 +293,27 @@ function makeReport(status, errorMessage) {
     lines.push("- Modell-ID: " + result.model, "- Max. Ausgabetokens: " + result.maxCompletionTokens, "");
     for (let index = 0; index < result.turns.length; index += 1) {
       const turn = result.turns[index];
-      lines.push("### Gespr�chsschritt " + (index + 1), "", "**DU**", "", fence(turn.message, "text"), "");
+      lines.push("### Gesprächsschritt " + (index + 1), "", "**DU**", "", fence(turn.message, "text"), "");
       if (turn.error) {
         lines.push("**THE SONGSMITH - technischer Ausgang**", "", fence(turn.error, "json"), "");
       } else {
-        lines.push("**THE SONGSMITH - unver�nderte vollst�ndige Modellantwort**", "", fence(turn.rawModelResponse, "json"), "");
+        lines.push("**THE SONGSMITH - unveränderte vollständige Modellantwort**", "", fence(turn.rawModelResponse, "json"), "");
         lines.push("**Antwort des serverseitigen Songsmith-Adapters**", "", fence(turn.serverCompatibleTurn, "json"), "");
-        lines.push("**Technische G�ltigkeit**", "", fence(turn.technicalValidity, "json"), "");
-        lines.push("**Kreative Vollst�ndigkeit (Heuristik)**", "", fence(turn.creativeCompleteness, "json"), "");
+        lines.push("**Technische Gültigkeit**", "", fence(turn.technicalValidity, "json"), "");
+        lines.push("**Kreative Vollständigkeit (Heuristik)**", "", fence(turn.creativeCompleteness, "json"), "");
         const raw = turn.parsedRawResponse;
         if (raw && raw.artifacts) {
-          lines.push("**Lyrics (unver�ndert)**", "", fence(raw.artifacts.lyrics, "text"), "");
-          lines.push("**Style-Prompt (unver�ndert)**", "", fence(raw.artifacts.style, "text"), "");
+          lines.push("**Lyrics (unverändert)**", "", fence(raw.artifacts.lyrics, "text"), "");
+          lines.push("**Style-Prompt (unverändert)**", "", fence(raw.artifacts.style, "text"), "");
         }
       }
       lines.push(
         "- HTTP-Status: " + turn.status,
-        "- Tokenverbrauch: " + (turn.usage ? JSON.stringify(turn.usage) : "nicht verf�gbar"),
+        "- Tokenverbrauch: " + (turn.usage ? JSON.stringify(turn.usage) : "nicht verfägbar"),
         "- Antwortzeit: " + turn.latencyMs + " ms",
-        "- Finish reason: " + (turn.finishReason || "nicht verf�gbar"),
+        "- Finish reason: " + (turn.finishReason || "nicht verfägbar"),
         "- Rate-Limit-Header: " + JSON.stringify(turn.rateLimitHeaders || {}),
-        "- Technische Auff�lligkeit: " + (turn.error ? JSON.stringify(turn.error) : "keine"),
+        "- Technische Auffälligkeit: " + (turn.error ? JSON.stringify(turn.error) : "keine"),
         ""
       );
     }
@@ -405,13 +405,13 @@ function runPureRegressionTests() {
   assert.equal(rateLimitGuard(qwen, 2_001), "REMAINING_REQUESTS_BELOW_ONE", "valid same-model exhausted request limit must stop");
   assert.equal(rateLimitGuard(qwen, 63_000), null, "expired rate-limit snapshots must not stop a run");
   assert.equal(campaign.D.turns[2].action, "chat", "the final D message must remain a chat turn");
-  assert.equal(executionType("A", qwen), "Isolierter Generierungstest mit vorbef�lltem Briefing");
+  assert.equal(executionType("A", qwen), "Isolierter Generierungstest mit vorbefülltem Briefing");
   const emptyDraft = assessCreativeCompleteness({ lyrics: "some lyrics", style: "some style" });
   assert.equal(emptyDraft.candidate, false, "non-empty artifacts alone must not count as complete");
   const structuredDraft = assessCreativeCompleteness({ lyrics: "[Verse 1]\n" + "A lyric line with enough story.\n".repeat(4) + "[Chorus]\n" + "A singable chorus line.\n".repeat(3) + "[Bridge]\nA final story line.", style: "Power metal" });
   assert.equal(structuredDraft.candidate, true, "structured lyric plus style should pass the completeness heuristic");
   assert.equal(structuredDraft.status, "STRUCTURED_CANDIDATE");
-  assert.match(executionType("E", gpt), /Modell�bergreifender Revisionstest/);
+  assert.match(executionType("E", gpt), /Modellübergreifender Revisionstest/);
   console.log("PASS: Songsmith arena pure regression checks (no Groq requests)");
 }
 
