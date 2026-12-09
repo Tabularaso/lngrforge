@@ -11,7 +11,7 @@ const CAMPAIGN_FILE = path.join(ROOT, "tests/fixtures/songsmith-arena-campaign.j
 const REPORT_FILE = process.env.SONGSMITH_ARENA_REPORT || path.join(ROOT, "songsmith-arena-report.md");
 const STATE_FILE = process.env.SONGSMITH_ARENA_STATE || path.join(ROOT, "songsmith-arena-state.json");
 const SOURCE_COMMIT = process.env.SONGSMITH_ARENA_SOURCE_COMMIT || "b95a3016a0ffc7ea7add6ad2f5cffe70f6bdda78";
-const PROMPT_REVISION = "craft-quality-v3-2026-12-09";
+const PROMPT_REVISION = "craft-quality-v4-2026-12-09";
 const MODELS = [
   { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B", maxTokens: 3600 },
   { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B", maxTokens: 1800 },
