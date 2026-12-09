@@ -11,7 +11,7 @@ const CAMPAIGN_FILE = path.join(ROOT, "tests/fixtures/songsmith-arena-campaign.j
 const REPORT_FILE = process.env.SONGSMITH_ARENA_REPORT || path.join(ROOT, "songsmith-arena-report.md");
 const STATE_FILE = process.env.SONGSMITH_ARENA_STATE || path.join(ROOT, "songsmith-arena-state.json");
 const SOURCE_COMMIT = process.env.SONGSMITH_ARENA_SOURCE_COMMIT || "b95a3016a0ffc7ea7add6ad2f5cffe70f6bdda78";
-const PROMPT_REVISION = "craft-quality-v4-2026-12-09";
+const PROMPT_REVISION = "craft-quality-v5-2026-12-09";
 const MODELS = [
   { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B", maxTokens: 3600 },
   { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B", maxTokens: 1800 },
@@ -140,13 +140,13 @@ function assessCreativeCompleteness(value) {
   const incompleteLines = nonemptyLines.filter((line) => incompleteLinePattern.test(line));
   const instrumentPattern = /\b(?:guitar|guitars|drums|double[- ]?bass|strings|orchestral|piano|banjo|fiddle|keyboard|cymbal|riff|solo|instrument)\b/i;
   const instrumentLines = nonemptyLines.filter((line) => instrumentPattern.test(line));
-  const candidate = Boolean(style && hasSubstantialLyrics && hasRequiredSections && incompleteLines.length === 0 && instrumentLines.length === 0);
+  const structurallyComplete = Boolean(style && hasSubstantialLyrics && hasRequiredSections && incompleteLines.length === 0);
   return {
-    status: candidate ? "STRUCTURED_CANDIDATE" : "INCOMPLETE_OR_REVIEW",
-    candidate,
-    heuristic: "Requires a style prompt, at least 300 lyric characters and 10 non-empty lyric lines, labeled Verse 1/Chorus/Verse 2/repeated Chorus/Bridge/Final Chorus, no obvious unfinished lines, and no explicit instrument/production terms in lyrics. Structural screening only; not a language or artistic quality score.",
-    criteria: { hasStyle: Boolean(style), lyricCharacters: lyrics.length, nonemptyLyricLines: nonemptyLines.length, hasSubstantialLyrics, sectionCount: labels.length, sections, incompleteLines, instrumentMentionLines: instrumentLines },
-    note: "Passing this screen is not proof of idiomatic language, consistency, originality, singability, emotional force, or compliance with every customer request.",
+    status: structurallyComplete ? "STRUCTURED_CANDIDATE" : "INCOMPLETE_OR_REVIEW",
+    candidate: structurallyComplete,
+    heuristic: "Structural screening only: requires a style prompt, at least 300 lyric characters and 10 non-empty lyric lines, labeled Verse 1/Chorus/Verse 2/repeated Chorus/Bridge/Final Chorus, and no obvious unfinished lines. Language and content conformance are reported separately.",
+    criteria: { hasStyle: Boolean(style), lyricCharacters: lyrics.length, nonemptyLyricLines: nonemptyLines.length, hasSubstantialLyrics, sectionCount: labels.length, sections, incompleteLines, instrumentMentionLines: instrumentLines, contentReviewRequired: instrumentLines.length > 0 },
+    note: "A structural candidate can still fail factual accuracy, language, originality, singability, emotional force, or customer requirements. Instrument and production terms are content-review findings, not structural incompleteness.",
   };
 }
 
@@ -567,7 +567,7 @@ function runPureRegressionTests() {
   assert.equal(campaign.D.turns[2].action, "chat", "the final D message must remain a chat turn");
   assert.equal(JSON.stringify(campaign).includes(String.fromCharCode(0xfffd)), false, "campaign prompts must retain UTF-8 text");
   assert.equal(executionType("A", qwen), "Isolierter Generierungstest mit vorbefülltem Briefing");
-  assert.equal(PROMPT_REVISION, "craft-quality-v4-2026-12-09");
+  assert.equal(PROMPT_REVISION, "craft-quality-v5-2026-12-09");
   const groupedResults = splitCheckpointResults([{ model: gpt.id, testId: "A", promptRevision: "legacy", turns: [{ promptRevision: "legacy" }, { promptRevision: PROMPT_REVISION }] }], "legacy");
   assert.equal(groupedResults.length, 2, "mixed prompt-version checkpoint entries must split into comparable results");
   assert.equal(groupedResults.some((result) => result.promptRevision === PROMPT_REVISION && result.turns.length === 1), true);
@@ -582,7 +582,8 @@ function runPureRegressionTests() {
   assert.equal(structuredDraft.candidate, true);
   assert.equal(structuredDraft.status, "STRUCTURED_CANDIDATE");
   const instrumentalLyrics = assessCreativeCompleteness({ lyrics: structuredLyrics.replace("A lyric line with enough story.", "Guitars of destiny roar."), style: "Power metal" });
-  assert.equal(instrumentalLyrics.candidate, false, "instrumentation in sung lyrics must fail structural screening");
+  assert.equal(instrumentalLyrics.candidate, true, "content findings must not be confused with structural completeness");
+  assert.equal(instrumentalLyrics.criteria.contentReviewRequired, true, "instrument mentions must remain visible for quality review");
   const cutOffLyrics = assessCreativeCompleteness({ lyrics: structuredLyrics.replace("A lyric line with enough story.", "The night may…"), style: "Power metal" });
   assert.equal(cutOffLyrics.candidate, false, "unfinished lines inside the song must fail screening");
   assert.match(executionType("E-cross-Qwen-to-GPT", gpt), /Modellübergreifender Revisionstest/);
