@@ -18,7 +18,7 @@ jobs:
       - name: Checkout pinned test source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 4539973359686d9e5c7a9e0e2e32331752f5aaa0
+          ref: 752e64058652512fc64e479fa1f5aa5e2afed4e4
           persist-credentials: false
 
       - name: Select Node.js runtime
@@ -29,7 +29,7 @@ jobs:
       - name: Run synthetic model campaign
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          SONGSMITH_ARENA_SOURCE_COMMIT: 4539973359686d9e5c7a9e0e2e32331752f5aaa0
+          SONGSMITH_ARENA_SOURCE_COMMIT: 752e64058652512fc64e479fa1f5aa5e2afed4e4
           SONGSMITH_ARENA_REPORT: ${{ github.workspace }}/songsmith-arena-report.md
         run: |
           set +x
