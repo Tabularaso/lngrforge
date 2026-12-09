@@ -1,4 +1,5 @@
 #!/usr/bin/env node
+import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
@@ -27,7 +28,8 @@ const apiKey = process.env.GROQ_API_KEY;
 const campaign = JSON.parse(fs.readFileSync(CAMPAIGN_FILE, "utf8"));
 const results = [];
 let haltReason = null;
-let lastRateLimitHeaders = {};
+const rateLimitSnapshots = new Map();
+const RATE_LIMIT_SNAPSHOT_TTL_MS = 60_000;
 
 function assertSafeRuntime() {
   if (!apiKey || typeof apiKey !== "string" || apiKey.length < 20 || apiKey.length > 512 || /[\r\n]/.test(apiKey)) {
@@ -78,8 +80,66 @@ function safeDiagnostic(error) {
   return Object.fromEntries(allowed.filter((key) => data[key] !== undefined).map((key) => [key, data[key]]));
 }
 
-function isComplete(turn) {
-  return Boolean(turn && turn.artifacts && turn.artifacts.lyrics.trim() && turn.artifacts.style.trim());
+function parseRemainingHeader(headers, name) {
+  const raw = headers && headers[name];
+  if (typeof raw !== "string") return null;
+  const normalized = raw.trim();
+  if (!/^(0|[1-9]\d*)$/.test(normalized)) return null;
+  const value = Number(normalized);
+  return Number.isSafeInteger(value) ? value : null;
+}
+
+function updateRateLimitSnapshot(modelId, headers, receivedAt = Date.now()) {
+  const remainingRequests = parseRemainingHeader(headers, "x-ratelimit-remaining-requests");
+  const remainingTokens = parseRemainingHeader(headers, "x-ratelimit-remaining-tokens");
+  if (remainingRequests === null && remainingTokens === null) {
+    rateLimitSnapshots.delete(modelId);
+    return;
+  }
+  rateLimitSnapshots.set(modelId, { remainingRequests, remainingTokens, receivedAt });
+}
+
+function rateLimitGuard(model, now = Date.now()) {
+  const snapshot = rateLimitSnapshots.get(model.id);
+  if (!snapshot) return null;
+  if (now < snapshot.receivedAt || now - snapshot.receivedAt > RATE_LIMIT_SNAPSHOT_TTL_MS) {
+    rateLimitSnapshots.delete(model.id);
+    return null;
+  }
+  if (snapshot.remainingRequests !== null && snapshot.remainingRequests < 1) return "REMAINING_REQUESTS_BELOW_ONE";
+  if (snapshot.remainingTokens !== null && snapshot.remainingTokens < model.maxTokens) return "REMAINING_TOKENS_BELOW_NEXT_MAX_OUTPUT";
+  return null;
+}
+
+function assessCreativeCompleteness(value) {
+  const artifacts = value && value.artifacts ? value.artifacts : value || {};
+  const lyrics = typeof artifacts.lyrics === "string" ? artifacts.lyrics.trim() : "";
+  const style = typeof artifacts.style === "string" ? artifacts.style.trim() : "";
+  const sectionLabels = [...lyrics.matchAll(/^\s*\[([^\]\n]+)\]\s*$/gm)].map((match) => match[1].trim().toLowerCase());
+  const hasVerse = sectionLabels.some((label) => /^(verse|strophe)(\s+\d+)?$/.test(label));
+  const hasChorus = sectionLabels.some((label) => /^(chorus|refrain)(\s+\d+)?$/.test(label));
+  const hasEnoughSections = sectionLabels.length >= 3;
+  const hasSubstantialLyrics = lyrics.length >= 120;
+  const candidate = Boolean(style && hasVerse && hasChorus && hasEnoughSections && hasSubstantialLyrics);
+  return {
+    status: candidate ? "STRUCTURED_CANDIDATE" : "INCOMPLETE",
+    candidate,
+    heuristic: "Non-empty style, at least 120 lyric characters, and at least three labeled sections including a verse and chorus/refrain.",
+    criteria: { hasStyle: Boolean(style), lyricCharacters: lyrics.length, hasSubstantialLyrics, sectionCount: sectionLabels.length, hasVerse, hasChorus, hasEnoughSections },
+    note: "This is a structural heuristic, not a judgment of artistic quality or guaranteed creative completeness.",
+  };
+}
+
+function hasCreativelyCompleteDraft(artifacts) {
+  return assessCreativeCompleteness(artifacts).candidate;
+}
+
+function executionType(testId, model) {
+  if (["A", "B", "C"].includes(testId)) return "Isolierter Generierungstest mit vorbef�lltem Briefing";
+  if (testId === "D") return "Mehrstufiger Gespr�chsf�hrungstest";
+  if (testId === "E" && model.id === "openai/gpt-oss-120b") return "Modell�bergreifender Revisionstest: GPT-OSS 120B �berarbeitet den Qwen 3.8 27B-Entwurf";
+  if (testId === "E") return "Revisionstest: Qwen 3.8 27B �berarbeitet den eigenen Entwurf";
+  return "";
 }
 
 function mergeTurn(state, turn) {
@@ -98,7 +158,10 @@ function addHistory(history, userMessage, assistantMessage) {
 function appendResult(model, testId, title, action, message, record) {
   let existing = results.find((entry) => entry.model === model.id && entry.testId === testId);
   if (!existing) {
-    existing = { model: model.id, modelLabel: model.label, maxCompletionTokens: model.maxTokens, testId, title, turns: [] };
+    const reportTitle = testId === "E" && model.id === "openai/gpt-oss-120b"
+      ? "Modell�bergreifender Revisionstest: GPT-OSS 120B �berarbeitet Qwen 3.8 27B"
+      : testId === "E" ? "Revisionstest: Qwen 3.8 27B �berarbeitet eigenen Entwurf" : title;
+    existing = { model: model.id, modelLabel: model.label, maxCompletionTokens: model.maxTokens, testId, title: reportTitle, executionType: executionType(testId, model), turns: [] };
     results.push(existing);
   }
   existing.turns.push({ action, message, ...record });
@@ -107,14 +170,6 @@ function appendResult(model, testId, title, action, message, record) {
 
 async function waitBetweenCalls() {
   await new Promise((resolve) => setTimeout(resolve, 35_000));
-}
-
-function rateLimitGuard(model) {
-  const requests = Number(lastRateLimitHeaders["x-ratelimit-remaining-requests"]);
-  const tokens = Number(lastRateLimitHeaders["x-ratelimit-remaining-tokens"]);
-  if (Number.isFinite(requests) && requests < 1) return "REMAINING_REQUESTS_BELOW_ONE";
-  if (Number.isFinite(tokens) && tokens < model.maxTokens) return "REMAINING_TOKENS_BELOW_NEXT_MAX_OUTPUT";
-  return null;
 }
 
 async function runTurn(model, testId, title, state, message, action) {
@@ -132,7 +187,7 @@ async function runTurn(model, testId, title, state, message, action) {
       const response = await fetch(url, init);
       capture.status = response.status;
       capture.headers = selectedHeaders(response);
-      lastRateLimitHeaders = capture.headers;
+      updateRateLimitSnapshot(model.id, capture.headers);
       if (response.ok) {
         try {
           const envelope = await response.clone().json();
@@ -164,6 +219,7 @@ async function runTurn(model, testId, title, state, message, action) {
   capture.latencyMs = Date.now() - started;
   if (turn) {
     const rawParsed = typeof capture.rawContent === "string" ? JSON.parse(capture.rawContent) : null;
+    const completeness = assessCreativeCompleteness(turn);
     const record = {
       status: capture.status,
       finishReason: capture.finishReason || turn.finishReason || null,
@@ -173,7 +229,9 @@ async function runTurn(model, testId, title, state, message, action) {
       rawModelResponse: capture.rawContent,
       parsedRawResponse: rawParsed,
       serverCompatibleTurn: turn,
-      completeDraft: isComplete(turn),
+      technicalValidity: { status: "VALID", checks: ["provider response received", "provider schema validation passed"] },
+      creativeCompleteness: completeness,
+      completeDraft: completeness.candidate,
     };
     appendResult(model, testId, title, action, message, record);
     const nextState = mergeTurn(state, turn);
@@ -181,7 +239,7 @@ async function runTurn(model, testId, title, state, message, action) {
       haltReason = "HTTP_429";
       return { state: nextState, complete: false, stopped: true };
     }
-    return { state: nextState, complete: isComplete(turn), stopped: false, assistantReply: turn.reply };
+    return { state: nextState, complete: completeness.candidate, stopped: false, assistantReply: turn.reply };
   }
   appendResult(model, testId, title, action, message, {
     status: errorRecord.status,
@@ -191,6 +249,8 @@ async function runTurn(model, testId, title, state, message, action) {
     rateLimitHeaders: capture.headers,
     rawModelResponse: capture.rawContent,
     serverCompatibleTurn: null,
+    technicalValidity: { status: "FAILED", stage: errorRecord.safeDiagnostic?.stage || "provider_call" },
+    creativeCompleteness: assessCreativeCompleteness(state.artifacts),
     completeDraft: false,
     error: errorRecord,
   });
@@ -214,12 +274,14 @@ function makeReport(status, errorMessage) {
     "",
     "- Status: " + status,
     "- Quelle: " + SOURCE_COMMIT,
-    "- Durchgefährt: " + new Date().toISOString(),
+    "- Durchgef�hrt: " + new Date().toISOString(),
     "- Modelle: Qwen 3.8 27B (max. 3.600 Ausgabetokens), GPT-OSS 120B (max. 1.800 Ausgabetokens)",
-    "- Modellauswahl: isolierte Runner-Konfiguration über Originalfunktion createGroqProvider",
-    "- Produktivlogik: keine App-, Deployment-, Mail-, Datenbank- oder Zahlungsaktionen; kein Systemprompt geändert",
+    "- Modellauswahl: isolierte Runner-Konfiguration �ber Originalfunktion createGroqProvider",
+    "- Produktivlogik: keine App-, Deployment-, Mail-, Datenbank- oder Zahlungsaktionen; kein Systemprompt ge�ndert",
     "- Retry-Regel: keine Wiederholungen; bei HTTP 429 sofortiger Halt",
     "- Technischer Lauf: " + (process.env.GITHUB_RUN_ID ? "GitHub Actions Run " + process.env.GITHUB_RUN_ID : "lokaler Runner"),
+    "- A-C: isolierte Generierungstests mit vorbef�lltem Briefing",
+    "- Kreative Vollst�ndigkeit: struktureller Heuristikindikator; keine automatische Qualit�tsgarantie",
     "",
   ];
   if (haltReason) lines.push("- Haltgrund: " + haltReason, "");
@@ -227,28 +289,31 @@ function makeReport(status, errorMessage) {
   if (results.length === 0) lines.push("Es wurde kein Modellaufruf gestartet.", "");
   for (const result of results) {
     lines.push("## Test " + result.testId + " - " + result.title + " - " + result.modelLabel, "");
+    lines.push("- Testtyp: " + result.executionType, "");
     lines.push("- Modell-ID: " + result.model, "- Max. Ausgabetokens: " + result.maxCompletionTokens, "");
     for (let index = 0; index < result.turns.length; index += 1) {
       const turn = result.turns[index];
-      lines.push("### Gesprächsschritt " + (index + 1), "", "**DU**", "", fence(turn.message, "text"), "");
+      lines.push("### Gespr�chsschritt " + (index + 1), "", "**DU**", "", fence(turn.message, "text"), "");
       if (turn.error) {
         lines.push("**THE SONGSMITH - technischer Ausgang**", "", fence(turn.error, "json"), "");
       } else {
-        lines.push("**THE SONGSMITH - unveränderte vollständige Modellantwort**", "", fence(turn.rawModelResponse, "json"), "");
+        lines.push("**THE SONGSMITH - unver�nderte vollst�ndige Modellantwort**", "", fence(turn.rawModelResponse, "json"), "");
         lines.push("**Antwort des serverseitigen Songsmith-Adapters**", "", fence(turn.serverCompatibleTurn, "json"), "");
+        lines.push("**Technische G�ltigkeit**", "", fence(turn.technicalValidity, "json"), "");
+        lines.push("**Kreative Vollst�ndigkeit (Heuristik)**", "", fence(turn.creativeCompleteness, "json"), "");
         const raw = turn.parsedRawResponse;
         if (raw && raw.artifacts) {
-          lines.push("**Lyrics (unverändert)**", "", fence(raw.artifacts.lyrics, "text"), "");
-          lines.push("**Style-Prompt (unverändert)**", "", fence(raw.artifacts.style, "text"), "");
+          lines.push("**Lyrics (unver�ndert)**", "", fence(raw.artifacts.lyrics, "text"), "");
+          lines.push("**Style-Prompt (unver�ndert)**", "", fence(raw.artifacts.style, "text"), "");
         }
       }
       lines.push(
         "- HTTP-Status: " + turn.status,
-        "- Tokenverbrauch: " + (turn.usage ? JSON.stringify(turn.usage) : "nicht verfägbar"),
+        "- Tokenverbrauch: " + (turn.usage ? JSON.stringify(turn.usage) : "nicht verf�gbar"),
         "- Antwortzeit: " + turn.latencyMs + " ms",
-        "- Finish reason: " + (turn.finishReason || "nicht verfägbar"),
+        "- Finish reason: " + (turn.finishReason || "nicht verf�gbar"),
         "- Rate-Limit-Header: " + JSON.stringify(turn.rateLimitHeaders || {}),
-        "- Technische Auffälligkeit: " + (turn.error ? JSON.stringify(turn.error) : "keine"),
+        "- Technische Auff�lligkeit: " + (turn.error ? JSON.stringify(turn.error) : "keine"),
         ""
       );
     }
@@ -285,14 +350,14 @@ async function run() {
       if (haltReason) break;
       if (Number(index) < campaign.stageOne.length - 1) await waitBetweenCalls();
     }
-    if (!haltReason && stageOneComplete && cState && isComplete({ artifacts: cState.state.artifacts })) {
+    if (!haltReason && stageOneComplete && cState && hasCreativelyCompleteDraft(cState.state.artifacts)) {
       for (const model of MODELS) {
         if (haltReason) break;
         let current = freshState();
         let history = [];
         for (const step of campaign.D.turns) {
           if (haltReason) break;
-          if (step.conditional && current.artifacts.lyrics.trim() && current.artifacts.style.trim()) break;
+          if (step.conditional && hasCreativelyCompleteDraft(current.artifacts)) break;
           const response = await runTurn(model, "D", campaign.D.title, current, step.message, step.action);
           if (response.stopped || haltReason) break;
           current = response.state;
@@ -300,7 +365,7 @@ async function run() {
           current = { ...current, history };
           saveReport(haltReason || "RUNNING");
           const nextStep = campaign.D.turns[campaign.D.turns.indexOf(step) + 1];
-          const nextWillBeSkipped = nextStep && nextStep.conditional && current.artifacts.lyrics.trim() && current.artifacts.style.trim();
+          const nextWillBeSkipped = nextStep && nextStep.conditional && hasCreativelyCompleteDraft(current.artifacts);
           if (nextStep && !nextWillBeSkipped) await waitBetweenCalls();
         }
         if (haltReason) break;
@@ -328,8 +393,39 @@ async function run() {
   if (status !== "COMPLETED") process.exitCode = 1;
 }
 
-run().catch(() => {
-  try { saveReport("FAILED_CLOSED", "ARENA_FAILED_CLOSED"); } catch { /* fail closed without printing secrets */ }
-  process.exitCode = 1;
-});
+function runPureRegressionTests() {
+  const qwen = MODELS[0];
+  const gpt = MODELS[1];
+  rateLimitSnapshots.clear();
+  assert.equal(rateLimitGuard(qwen, 1_000), null, "missing headers must not stop a run");
+  updateRateLimitSnapshot(qwen.id, { "x-ratelimit-remaining-requests": "", "x-ratelimit-remaining-tokens": " " }, 1_000);
+  assert.equal(rateLimitGuard(qwen, 1_001), null, "empty headers must not stop a run");
+  updateRateLimitSnapshot(qwen.id, { "x-ratelimit-remaining-requests": "0", "x-ratelimit-remaining-tokens": "9000" }, 2_000);
+  assert.equal(rateLimitGuard(gpt, 2_001), null, "Qwen limits must not be applied to GPT-OSS");
+  assert.equal(rateLimitGuard(qwen, 2_001), "REMAINING_REQUESTS_BELOW_ONE", "valid same-model exhausted request limit must stop");
+  assert.equal(rateLimitGuard(qwen, 63_000), null, "expired rate-limit snapshots must not stop a run");
+  assert.equal(campaign.D.turns[2].action, "chat", "the final D message must remain a chat turn");
+  assert.equal(executionType("A", qwen), "Isolierter Generierungstest mit vorbef�lltem Briefing");
+  const emptyDraft = assessCreativeCompleteness({ lyrics: "some lyrics", style: "some style" });
+  assert.equal(emptyDraft.candidate, false, "non-empty artifacts alone must not count as complete");
+  const structuredDraft = assessCreativeCompleteness({ lyrics: "[Verse 1]\n" + "A lyric line with enough story.\n".repeat(4) + "[Chorus]\n" + "A singable chorus line.\n".repeat(3) + "[Bridge]\nA final story line.", style: "Power metal" });
+  assert.equal(structuredDraft.candidate, true, "structured lyric plus style should pass the completeness heuristic");
+  assert.equal(structuredDraft.status, "STRUCTURED_CANDIDATE");
+  assert.match(executionType("E", gpt), /Modell�bergreifender Revisionstest/);
+  console.log("PASS: Songsmith arena pure regression checks (no Groq requests)");
+}
+
+if (process.argv.includes("--self-test")) {
+  try { runPureRegressionTests(); } catch (error) {
+    console.error("FAIL: Songsmith arena pure regression checks");
+    console.error(error.message);
+    process.exitCode = 1;
+  }
+} else {
+  run().catch(() => {
+    try { saveReport("FAILED_CLOSED", "ARENA_FAILED_CLOSED"); } catch { /* fail closed without printing secrets */ }
+    process.exitCode = 1;
+  });
+}
+
 
