@@ -17,6 +17,12 @@ on:
           - both
           - qwen
           - gpt-oss
+  # Temporary one-run trigger, restricted to this branch and this workflow file.
+  push:
+    branches:
+      - feature/songsmith-awakening
+    paths:
+      - .github/workflows/songsmith-arena.yml
 
 permissions:
   contents: read
@@ -35,7 +41,7 @@ jobs:
       - name: Checkout pinned test source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 4e96dd42c9c64904064b839d536652f57ffa585a
+          ref: c8da27737af76020ca1cfee0e78f375c1933df98
           persist-credentials: false
 
       - name: Select Node.js runtime
@@ -58,21 +64,31 @@ jobs:
             if curl -fsSL --max-time 45 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$api/actions/artifacts/$artifact_id/zip" -o "$archive" 2>/dev/null; then
               if unzip -Z1 "$archive" 2>/dev/null | grep -Fxq "songsmith-arena-state.json"; then
                 unzip -p "$archive" "songsmith-arena-state.json" > "$GITHUB_WORKSPACE/songsmith-arena-state.json"
+                unzip -p "$archive" "songsmith-arena-report.md" > "$GITHUB_WORKSPACE/songsmith-arena-previous-report.md" 2>/dev/null || true
                 echo "Restored a prior campaign checkpoint." >> "$GITHUB_STEP_SUMMARY"
                 break
               fi
             fi
           done
 
+      - name: Publish previous report for diagnosis
+        if: github.event_name == 'push' && hashFiles('songsmith-arena-previous-report.md') != ''
+        run: |
+          cat songsmith-arena-previous-report.md >> "$GITHUB_STEP_SUMMARY"
+          cat songsmith-arena-previous-report.md
+
+      - name: Run free local regression checks
+        run: node --experimental-strip-types tools/songsmith-arena.mjs --self-test
+
       - name: Run selected synthetic model campaign
+        if: github.event_name == 'workflow_dispatch'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          SONGSMITH_ARENA_SOURCE_COMMIT: 4e96dd42c9c64904064b839d536652f57ffa585a
+          SONGSMITH_ARENA_SOURCE_COMMIT: c8da27737af76020ca1cfee0e78f375c1933df98
           SONGSMITH_ARENA_REPORT: ${{ github.workspace }}/songsmith-arena-report.md
           SONGSMITH_ARENA_STATE: ${{ github.workspace }}/songsmith-arena-state.json
           SONGSMITH_ARENA_CASES: ${{ github.event.inputs.cases || 'A,B,C,D,E' }}
-          SONGSMITH_ARENA_MODELS: ${{ github.event.inputs.models || 'both' }}
-          SONGSMITH_ARENA_PRECOMPLETED: "qwen:A"
+          SONGSMITH_ARENA_MODELS: ${{ github.event_name == 'push' && 'gpt-oss' || github.event.inputs.models || 'both' }}
         run: |
           set +x
           if [ -z "${GROQ_API_KEY:-}" ]; then
@@ -81,6 +97,12 @@ jobs:
             exit 78
           fi
           node --experimental-strip-types tools/songsmith-arena.mjs
+
+      - name: Publish full report in Actions summary and logs
+        if: always() && hashFiles('songsmith-arena-report.md') != ''
+        run: |
+          cat songsmith-arena-report.md >> "$GITHUB_STEP_SUMMARY"
+          cat songsmith-arena-report.md
 
       - name: Upload report and checkpoint
         if: always()
