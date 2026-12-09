@@ -41,7 +41,7 @@ jobs:
       - name: Checkout pinned test source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 244da7b8aa5cf066afd7b1b60d5430c1e305c01e
+          ref: e5fde3b36ccbf20e10ba8c22d06a1205c5e0a8b1
           persist-credentials: false
 
       - name: Select Node.js runtime
@@ -84,10 +84,10 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          SONGSMITH_ARENA_SOURCE_COMMIT: 9a54c18b49f56d0d03d02c3703624f6171c2fa81
+          SONGSMITH_ARENA_SOURCE_COMMIT: e5fde3b36ccbf20e10ba8c22d06a1205c5e0a8b1
           SONGSMITH_ARENA_REPORT: ${{ github.workspace }}/songsmith-arena-report.md
           SONGSMITH_ARENA_STATE: ${{ github.workspace }}/songsmith-arena-state.json
-          SONGSMITH_ARENA_CASES: ${{ github.event_name == 'push' && 'D' || github.event.inputs.cases || 'A,B,C,D,E' }}
+          SONGSMITH_ARENA_CASES: ${{ github.event_name == 'push' && 'A,B,C,D,E' || github.event.inputs.cases || 'A,B,C,D,E' }}
           SONGSMITH_ARENA_MODELS: ${{ github.event_name == 'push' && 'gpt-oss' || github.event.inputs.models || 'both' }}
         run: |
           set +x
