@@ -17,12 +17,6 @@ on:
           - both
           - qwen
           - gpt-oss
-  # Temporary, exact-branch trigger for one autonomous run; remove after completion.
-  push:
-    branches:
-      - feature/songsmith-awakening
-    paths:
-      - .github/workflows/songsmith-arena.yml
 
 permissions:
   contents: read
