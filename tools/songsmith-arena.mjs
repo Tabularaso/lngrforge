@@ -175,7 +175,7 @@ function addHistory(history, userMessage, assistantMessage) {
 }
 
 function appendResult(model, testId, title, action, message, record) {
-  let existing = results.find((entry) => entry.model === model.id && entry.testId === testId);
+  let existing = results.find((entry) => entry.model === model.id && entry.testId === testId && entry.promptRevision === PROMPT_REVISION);
   if (!existing) {
     const reportTitle = testId.startsWith("E-cross") ? "Modellübergreifender Revisionstest — " + title
       : testId === "E" ? "Revisionstest mit eigenem Modellentwurf" : title;
@@ -377,12 +377,25 @@ function saveCheckpoint() {
   fs.writeFileSync(STATE_FILE, checkpoint, { encoding: "utf8", mode: 0o600 });
 }
 
+function splitCheckpointResults(entries, savedPromptRevision) {
+  return entries.flatMap((entry) => {
+    const groups = new Map();
+    const turns = Array.isArray(entry.turns) ? entry.turns : [];
+    for (const turn of turns) {
+      const revision = turn.promptRevision || entry.promptRevision || savedPromptRevision || "legacy-unknown";
+      if (!groups.has(revision)) groups.set(revision, []);
+      groups.get(revision).push(turn);
+    }
+    if (!groups.size) groups.set(entry.promptRevision || savedPromptRevision || "legacy-unknown", []);
+    return [...groups.entries()].map(([promptRevision, groupedTurns]) => ({ ...entry, promptRevision, turns: groupedTurns }));
+  });
+}
 function loadCheckpoint() {
   if (!fs.existsSync(STATE_FILE)) return;
   const saved = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
   if (!saved || saved.version !== 1 || saved.campaignVersion !== campaign.version || !Array.isArray(saved.results)) throw new Error("CHECKPOINT_INVALID");
   const savedPromptRevision = typeof saved.promptRevision === "string" ? saved.promptRevision : null;
-  results = saved.results.map((entry) => ({ ...entry, promptRevision: entry.promptRevision || savedPromptRevision || "legacy-unknown" }));
+  results = splitCheckpointResults(saved.results, savedPromptRevision);
   skippedResults = Array.isArray(saved.skippedResults) ? saved.skippedResults : [];
   progressNote = savedPromptRevision === PROMPT_REVISION
     ? "Checkpoint geladen; erfolgreiche Tests derselben Promptrevision werden nicht wiederholt."
@@ -553,6 +566,9 @@ function runPureRegressionTests() {
   assert.equal(JSON.stringify(campaign).includes(String.fromCharCode(0xfffd)), false, "campaign prompts must retain UTF-8 text");
   assert.equal(executionType("A", qwen), "Isolierter Generierungstest mit vorbefülltem Briefing");
   assert.equal(PROMPT_REVISION, "craft-quality-v2-2026-12-09");
+  const groupedResults = splitCheckpointResults([{ model: gpt.id, testId: "A", promptRevision: "legacy", turns: [{ promptRevision: "legacy" }, { promptRevision: PROMPT_REVISION }] }], "legacy");
+  assert.equal(groupedResults.length, 2, "mixed prompt-version checkpoint entries must split into comparable results");
+  assert.equal(groupedResults.some((result) => result.promptRevision === PROMPT_REVISION && result.turns.length === 1), true);
   assert.equal(hasSuccessfulTest("A", qwen), false, "results from prior prompt revisions must not be reused as successful");
   assert.equal(modelBlockedByRateLimit(qwen), false);
   assert.deepEqual(selectedCases(), ["A", "B", "C", "D", "E"]);
