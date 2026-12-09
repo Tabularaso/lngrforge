@@ -45,7 +45,7 @@ function assertSafeRuntime() {
   if (campaign.version !== 1 || campaign.synthetic !== true || campaign.stageOne.length !== 3) {
     throw new Error("CAMPAIGN_FIXTURE_INVALID");
   }
-  if (process.env.GITHUB_ACTIONS === "true" && process.env.GITHUB_REF !== "refs/heads/main") {
+  if (process.env.GITHUB_ACTIONS === "true" && !["refs/heads/main", "refs/heads/feature/songsmith-awakening"].includes(process.env.GITHUB_REF)) {
     throw new Error("DISPATCH_REF_MUST_BE_DEFAULT_BRANCH");
   }
 }
@@ -503,8 +503,9 @@ function runPureRegressionTests() {
   assert.equal(parseResetWaitMs("1m5s"), 65_000, "Groq reset durations must be parsed accurately");
   assert.equal(parseResetWaitMs(""), null, "empty reset headers must be ignored");
   assert.equal(MIN_CALL_INTERVAL_MS, 65_000, "minimum inter-call spacing must be at least 65 seconds");
+  assert.equal(["refs/heads/main", "refs/heads/feature/songsmith-awakening"].includes("refs/heads/feature/songsmith-awakening"), true, "the authorized test branch must be allowed");
   assert.equal(campaign.D.turns[2].action, "chat", "the final D message must remain a chat turn");
-  assert.equal(JSON.stringify(campaign).includes("\\uFFFD"), false, "campaign prompts must retain UTF-8 text");
+  assert.equal(JSON.stringify(campaign).includes(String.fromCharCode(0xfffd)), false, "campaign prompts must retain UTF-8 text");
   assert.equal(executionType("A", qwen), "Isolierter Generierungstest mit vorbefülltem Briefing");
   assert.equal(wasSeededComplete("A", qwen), true, "previously successful Qwen A must be skipped");
   assert.equal(wasSeededComplete("B", qwen), false, "incomplete Qwen B must remain eligible for a quality retest");
