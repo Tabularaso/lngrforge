@@ -11,6 +11,7 @@ const CAMPAIGN_FILE = path.join(ROOT, "tests/fixtures/songsmith-arena-campaign.j
 const REPORT_FILE = process.env.SONGSMITH_ARENA_REPORT || path.join(ROOT, "songsmith-arena-report.md");
 const STATE_FILE = process.env.SONGSMITH_ARENA_STATE || path.join(ROOT, "songsmith-arena-state.json");
 const SOURCE_COMMIT = process.env.SONGSMITH_ARENA_SOURCE_COMMIT || "b95a3016a0ffc7ea7add6ad2f5cffe70f6bdda78";
+const PROMPT_REVISION = "craft-quality-v2-2026-12-09";
 const MODELS = [
   { id: "qwen/qwen3.8-27b", label: "Qwen 3.8 27B", maxTokens: 3600 },
   { id: "openai/gpt-oss-120b", label: "GPT-OSS 120B", maxTokens: 1800 },
@@ -30,6 +31,7 @@ const campaign = JSON.parse(fs.readFileSync(CAMPAIGN_FILE, "utf8"));
 let results = [];
 let skippedResults = [];
 let haltReason = null;
+const modelRateLimitBlocks = new Map();
 let progressNote = null;
 const rateLimitSnapshots = new Map();
 const RATE_LIMIT_SNAPSHOT_TTL_MS = 60_000;
@@ -83,7 +85,7 @@ function selectedHeaders(response) {
 function safeDiagnostic(error) {
   const data = error && typeof error === "object" ? error.safeDiagnostic : null;
   if (!data || typeof data !== "object") return null;
-  const allowed = ["stage", "type", "code", "param", "reason", "finishReason", "promptChars", "promptTokens", "completionTokens", "totalTokens", "reasoningTokens"];
+  const allowed = ["stage", "type", "code", "param", "reason", "finishReason", "promptChars", "promptTokens", "completionTokens", "totalTokens", "reasoningTokens", "requestedModel", "limitWindow", "limitScope", "limitHeaders"];
   return Object.fromEntries(allowed.filter((key) => data[key] !== undefined).map((key) => [key, data[key]]));
 }
 
@@ -144,7 +146,8 @@ function hasCreativelyCompleteDraft(artifacts) {
 function executionType(testId, model) {
   if (["A", "B", "C"].includes(testId)) return "Isolierter Generierungstest mit vorbefülltem Briefing";
   if (testId === "D") return "Mehrstufiger Gesprächsführungstest";
-  if (testId === "E" && model.id === "openai/gpt-oss-120b") return "Modellübergreifender Revisionstest: GPT-OSS 120B überarbeitet den Qwen 3.8 27B-Entwurf";
+  if (testId.startsWith("E-cross")) return "Modellübergreifender Revisionstest";
+  if (testId === "E" && model.id === "openai/gpt-oss-120b") return "Revisionstest mit eigenem GPT-OSS-Entwurf";
   if (testId === "E") return "Revisionstest: Qwen 3.8 27B überarbeitet den eigenen Entwurf";
   return "";
 }
@@ -168,10 +171,10 @@ function appendResult(model, testId, title, action, message, record) {
     const reportTitle = testId === "E" && model.id === "openai/gpt-oss-120b"
       ? "Modellübergreifender Revisionstest: GPT-OSS 120B überarbeitet Qwen 3.8 27B"
       : testId === "E" ? "Revisionstest: Qwen 3.8 27B überarbeitet eigenen Entwurf" : title;
-    existing = { model: model.id, modelLabel: model.label, maxCompletionTokens: model.maxTokens, testId, title: reportTitle, executionType: executionType(testId, model), turns: [] };
+    existing = { model: model.id, modelLabel: model.label, maxCompletionTokens: model.maxTokens, testId, title: reportTitle, executionType: executionType(testId, model), promptRevision: PROMPT_REVISION, turns: [] };
     results.push(existing);
   }
-  existing.turns.push({ action, message, ...record });
+  existing.turns.push({ action, message, promptRevision: PROMPT_REVISION, ...record });
   console.log("Finished " + testId + " with " + model.id + "; tokens=" + JSON.stringify(record.usage) + "; finish=" + (record.finishReason || "unknown"));
 }
 
@@ -280,7 +283,10 @@ async function runTurn(model, testId, title, state, message, action) {
     completeDraft: false,
     error: errorRecord,
   });
-  haltReason = errorRecord.status === 429 || errorRecord.code === "AI_RATE_LIMITED" ? "HTTP_429" : "PROVIDER_ERROR_" + errorRecord.code;
+  if (errorRecord.status === 429 || errorRecord.code === "AI_RATE_LIMITED") {
+    if (errorRecord.safeDiagnostic?.limitScope === "model") modelRateLimitBlocks.set(model.id, errorRecord.safeDiagnostic);
+    else haltReason = "HTTP_429_SHARED_OR_SCOPE_UNKNOWN";
+  } else haltReason = "PROVIDER_ERROR_" + errorRecord.code;
   return { state, complete: false, stopped: true };
 }
 
@@ -297,24 +303,27 @@ function makeReport(status, errorMessage) {
     "",
     "- Status: " + status,
     "- Quelle: " + SOURCE_COMMIT,
+    "- Promptrevision: " + PROMPT_REVISION,
+    "- Ältere Promptrevisionen bleiben als Vergleichsbasis erhalten und werden nie als aktuelle erfolgreiche Tests übersprungen.",
     "- Durchgeführt: " + new Date().toISOString(),
     "- Modelle: Qwen 3.8 27B (max. 3.600 Ausgabetokens), GPT-OSS 120B (max. 1.800 Ausgabetokens)",
     "- Modellauswahl: isolierte Runner-Konfiguration über Originalfunktion createGroqProvider",
-    "- Produktivlogik: keine App-, Deployment-, Mail-, Datenbank- oder Zahlungsaktionen; kein Systemprompt geändert",
+    "- Produktivlogik: App- und Geschäftsabläufe unverändert; der kreative Systemprompt wurde in dieser Entwicklungsiteration gezielt überarbeitet.",
     "- Retry-Regel: keine Wiederholungen; bei HTTP 429 sofortiger Halt",
     "- Technischer Lauf: " + (process.env.GITHUB_RUN_ID ? "GitHub Actions Run " + process.env.GITHUB_RUN_ID : "lokaler Runner"),
     "- A-C: isolierte Generierungstests mit vorbefülltem Briefing",
-    "- Kreative Vollständigkeit: struktureller Heuristikindikator; keine automatische Qualitätsgarantie",
+    "- Kreative Vollständigkeit: struktureller Heuristikindikator; keine automatische Qualitätsgarantie.",
     "- Auswahl: " + (process.env.SONGSMITH_ARENA_CASES || "A,B,C,D,E") + " / " + (process.env.SONGSMITH_ARENA_MODELS || "both"),
     "",
   ];
   if (haltReason) lines.push("- Haltgrund: " + haltReason, "");
+  for (const [modelId, diagnostic] of modelRateLimitBlocks) lines.push("- Modellbezogenes Rate-Limit: " + modelId + " — " + JSON.stringify(diagnostic));
   if (progressNote) lines.push("- Fortschritt: " + progressNote, "");
   for (const skipped of skippedResults) lines.push("- Übersprungen: Test " + skipped.testId + " / " + skipped.model + " — " + skipped.reason);
   if (errorMessage) lines.push("- Sicherer Fehlercode: " + errorMessage, "");
   if (results.length === 0) lines.push("Es wurde kein Modellaufruf gestartet.", "");
   for (const result of results) {
-    lines.push("## Test " + result.testId + " - " + result.title + " - " + result.modelLabel, "");
+    lines.push("## Test " + result.testId + " - " + result.title + " - " + result.modelLabel + (result.promptRevision === PROMPT_REVISION ? "" : " - VERGLEICHSBASIS: ÄLTERE PROMPTREVISION"), "");
     lines.push("- Testtyp: " + result.executionType, "");
     lines.push("- Modell-ID: " + result.model, "- Max. Ausgabetokens: " + result.maxCompletionTokens, "");
     for (let index = 0; index < result.turns.length; index += 1) {
@@ -348,7 +357,7 @@ function makeReport(status, errorMessage) {
 }
 
 function checkpointPayload() {
-  return { version: 1, sourceCommit: SOURCE_COMMIT, campaignVersion: campaign.version, updatedAt: new Date().toISOString(), results, skippedResults };
+  return { version: 1, sourceCommit: SOURCE_COMMIT, campaignVersion: campaign.version, promptRevision: PROMPT_REVISION, updatedAt: new Date().toISOString(), results, skippedResults };
 }
 
 function saveCheckpoint() {
@@ -361,10 +370,12 @@ function loadCheckpoint() {
   if (!fs.existsSync(STATE_FILE)) return;
   const saved = JSON.parse(fs.readFileSync(STATE_FILE, "utf8"));
   if (!saved || saved.version !== 1 || saved.campaignVersion !== campaign.version || !Array.isArray(saved.results)) throw new Error("CHECKPOINT_INVALID");
-  if (saved.sourceCommit !== SOURCE_COMMIT) { progressNote = "Älterer Checkpoint wegen geändertem Quellstand ignoriert."; return; }
-  results = saved.results;
+  const savedPromptRevision = typeof saved.promptRevision === "string" ? saved.promptRevision : null;
+  results = saved.results.map((entry) => ({ ...entry, promptRevision: entry.promptRevision || savedPromptRevision || "legacy-unknown" }));
   skippedResults = Array.isArray(saved.skippedResults) ? saved.skippedResults : [];
-  progressNote = "Checkpoint geladen; erfolgreiche Tests werden nicht wiederholt.";
+  progressNote = savedPromptRevision === PROMPT_REVISION
+    ? "Checkpoint geladen; erfolgreiche Tests derselben Promptrevision werden nicht wiederholt."
+    : "Ältere Ergebnisse bleiben als Vergleichsbasis erhalten; Tests werden wegen der geänderten Promptrevision neu ausgeführt.";
 }
 
 function saveReport(status, errorMessage) {
@@ -395,8 +406,12 @@ function selectedModels() {
 }
 
 function hasSuccessfulTest(testId, model) {
-  return results.some((result) => result.testId === testId && result.model === model.id
-    && result.turns.some((turn) => turn.technicalValidity?.status === "VALID" && turn.creativeCompleteness?.candidate === true));
+  return results.some((result) => result.testId === testId && result.model === model.id && result.promptRevision === PROMPT_REVISION
+    && result.turns.some((turn) => turn.promptRevision === PROMPT_REVISION && turn.technicalValidity?.status === "VALID" && turn.creativeCompleteness?.candidate === true));
+}
+function modelBlockedByRateLimit(model) {
+  return results.some((result) => result.model === model.id && result.promptRevision === PROMPT_REVISION
+    && result.turns.some((turn) => turn.promptRevision === PROMPT_REVISION && turn.error?.status === 429));
 }
 
 function seededCompletedPairs() {
@@ -413,12 +428,12 @@ function noteSkipped(testId, model, reason) {
   if (!skippedResults.some((item) => item.testId === testId && item.model === model.id && item.reason === reason)) skippedResults.push({ testId, model: model.id, reason });
 }
 
-function qwenDraftC() {
-  const result = results.find((entry) => entry.testId === "C" && entry.model === MODELS[0].id);
+function modelDraftC(model) {
+  const result = results.find((entry) => entry.testId === "C" && entry.model === model.id && entry.promptRevision === PROMPT_REVISION);
   if (!result) return null;
   for (let i = result.turns.length - 1; i >= 0; i -= 1) {
     const turn = result.turns[i];
-    if (turn.technicalValidity?.status === "VALID" && turn.creativeCompleteness?.candidate && turn.serverCompatibleTurn) {
+    if (turn.promptRevision === PROMPT_REVISION && turn.technicalValidity?.status === "VALID" && turn.creativeCompleteness?.candidate && turn.serverCompatibleTurn) {
       const test = campaign.stageOne.find((item) => item.id === "C");
       return { state: stateFor(turn.serverCompatibleTurn.briefing, turn.serverCompatibleTurn.artifacts, test.production || null, [
         { role: "user", content: test.message }, { role: "assistant", content: turn.serverCompatibleTurn.reply },
@@ -429,10 +444,11 @@ function qwenDraftC() {
 }
 
 async function runConversationD(model) {
+  if (modelBlockedByRateLimit(model)) { noteSkipped("D", model, "Modell nach bestätigtem modellbezogenem HTTP 429 bis zum Rate-Limit-Reset blockiert"); return; }
   if (hasSuccessfulTest("D", model)) { noteSkipped("D", model, "bereits vollständig und strukturell erfolgreich im Checkpoint"); return; }
   let current = freshState(), history = [];
   for (const step of campaign.D.turns) {
-    if (haltReason) return;
+    if (haltReason || modelBlockedByRateLimit(model)) return;
     if (step.conditional && hasCreativelyCompleteDraft(current.artifacts)) break;
     const response = await runTurn(model, "D", campaign.D.title, current, step.message, step.action);
     if (response.stopped || haltReason) return;
@@ -444,12 +460,14 @@ async function runConversationD(model) {
   }
 }
 
-async function runRevisionE(model, draft) {
-  if (hasSuccessfulTest("E", model)) { noteSkipped("E", model, "bereits vollständig und strukturell erfolgreich im Checkpoint"); return; }
+async function runRevisionE(model, draft, sourceModel = model, testId = "E") {
+  if (modelBlockedByRateLimit(model)) { noteSkipped(testId, model, "Modell nach bestätigtem modellbezogenem HTTP 429 bis zum Rate-Limit-Reset blockiert"); return; }
+  if (hasSuccessfulTest(testId, model)) { noteSkipped(testId, model, "bereits vollständig und strukturell erfolgreich im Checkpoint"); return; }
   const test = campaign.stageOne.find((item) => item.id === "C");
   const history = [{ role: "user", content: test.message }, { role: "assistant", content: draft.assistantReply || "A complete draft is available in artifacts." }];
   const state = stateFor(draft.state.briefing, draft.state.artifacts, draft.state.production, history);
-  await runTurn(model, "E", campaign.E.title, state, campaign.E.message, campaign.E.action);
+  const title = sourceModel.id === model.id ? campaign.E.title : campaign.E.title + " — Quelle: " + sourceModel.label + ", Revision: " + model.label;
+  await runTurn(model, testId, title, state, campaign.E.message, campaign.E.action);
   if (!haltReason) saveReport("RUNNING");
 }
 
@@ -507,8 +525,9 @@ function runPureRegressionTests() {
   assert.equal(campaign.D.turns[2].action, "chat", "the final D message must remain a chat turn");
   assert.equal(JSON.stringify(campaign).includes(String.fromCharCode(0xfffd)), false, "campaign prompts must retain UTF-8 text");
   assert.equal(executionType("A", qwen), "Isolierter Generierungstest mit vorbefülltem Briefing");
-  assert.equal(wasSeededComplete("A", qwen), true, "previously successful Qwen A must be skipped");
-  assert.equal(wasSeededComplete("B", qwen), false, "incomplete Qwen B must remain eligible for a quality retest");
+  assert.equal(PROMPT_REVISION, "craft-quality-v2-2026-12-09");
+  assert.equal(hasSuccessfulTest("A", qwen), false, "results from prior prompt revisions must not be reused as successful");
+  assert.equal(modelBlockedByRateLimit(qwen), false);
   assert.deepEqual(selectedCases(), ["A", "B", "C", "D", "E"]);
   assert.deepEqual(selectedModels().map((model) => model.id), MODELS.map((model) => model.id));
   const emptyDraft = assessCreativeCompleteness({ lyrics: "some lyrics", style: "some style" });
