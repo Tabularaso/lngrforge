@@ -41,7 +41,7 @@ jobs:
       - name: Checkout pinned test source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: e447ce3b1280a0fc892f926b2e678e3e0202b994
+          ref: 9a54c18b49f56d0d03d02c3703624f6171c2fa81
           persist-credentials: false
 
       - name: Select Node.js runtime
@@ -84,7 +84,7 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          SONGSMITH_ARENA_SOURCE_COMMIT: e447ce3b1280a0fc892f926b2e678e3e0202b994
+          SONGSMITH_ARENA_SOURCE_COMMIT: 9a54c18b49f56d0d03d02c3703624f6171c2fa81
           SONGSMITH_ARENA_REPORT: ${{ github.workspace }}/songsmith-arena-report.md
           SONGSMITH_ARENA_STATE: ${{ github.workspace }}/songsmith-arena-state.json
           SONGSMITH_ARENA_CASES: ${{ github.event.inputs.cases || 'A,B,C,D,E' }}
