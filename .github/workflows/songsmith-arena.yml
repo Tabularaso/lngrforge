@@ -2,9 +2,25 @@ name: Songsmith Automated Test Arena
 
 on:
   workflow_dispatch:
+    inputs:
+      cases:
+        description: "Testfälle, kommagetrennt (A-E)"
+        required: false
+        default: "A,B,C,D,E"
+        type: string
+      models:
+        description: "Modelle auswählen"
+        required: false
+        default: "both"
+        type: choice
+        options:
+          - both
+          - qwen
+          - gpt-oss
 
 permissions:
   contents: read
+  actions: read
 
 concurrency:
   group: songsmith-arena
@@ -12,13 +28,14 @@ concurrency:
 
 jobs:
   arena:
+    if: github.ref == 'refs/heads/main' || github.ref == 'refs/heads/feature/songsmith-awakening'
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    timeout-minutes: 45
     steps:
       - name: Checkout pinned test source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: faa02b97bcda45db90087c686628370c6d3d27dc
+          ref: 4e96dd42c9c64904064b839d536652f57ffa585a
           persist-credentials: false
 
       - name: Select Node.js runtime
@@ -26,25 +43,52 @@ jobs:
         with:
           node-version: "24"
 
-      - name: Run synthetic model campaign
+      - name: Restore latest compatible checkpoint
+        env:
+          GITHUB_TOKEN: ${{ github.token }}
+        run: |
+          set +x
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
+          run_ids="$(curl -fsS --max-time 20 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$api/actions/workflows/songsmith-arena.yml/runs?per_page=20" | jq -r --argjson current "$GITHUB_RUN_ID" '.workflow_runs[] | select(.id != $current and .status == "completed") | .id' 2>/dev/null || true)"
+          for run_id in $run_ids; do
+            artifact_json="$(curl -fsS --max-time 20 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$api/actions/runs/$run_id/artifacts" 2>/dev/null || true)"
+            artifact_id="$(printf '%s' "$artifact_json" | jq -r '[.artifacts[] | select(.expired == false and (.name | startswith("songsmith-arena-")))] | first | .id // empty' 2>/dev/null || true)"
+            [ -n "$artifact_id" ] || continue
+            archive="$RUNNER_TEMP/songsmith-checkpoint.zip"
+            if curl -fsSL --max-time 45 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$api/actions/artifacts/$artifact_id/zip" -o "$archive" 2>/dev/null; then
+              if unzip -Z1 "$archive" 2>/dev/null | grep -Fxq "songsmith-arena-state.json"; then
+                unzip -p "$archive" "songsmith-arena-state.json" > "$GITHUB_WORKSPACE/songsmith-arena-state.json"
+                echo "Restored a prior campaign checkpoint." >> "$GITHUB_STEP_SUMMARY"
+                break
+              fi
+            fi
+          done
+
+      - name: Run selected synthetic model campaign
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          SONGSMITH_ARENA_SOURCE_COMMIT: faa02b97bcda45db90087c686628370c6d3d27dc
+          SONGSMITH_ARENA_SOURCE_COMMIT: 4e96dd42c9c64904064b839d536652f57ffa585a
           SONGSMITH_ARENA_REPORT: ${{ github.workspace }}/songsmith-arena-report.md
+          SONGSMITH_ARENA_STATE: ${{ github.workspace }}/songsmith-arena-state.json
+          SONGSMITH_ARENA_CASES: ${{ github.event.inputs.cases || 'A,B,C,D,E' }}
+          SONGSMITH_ARENA_MODELS: ${{ github.event.inputs.models || 'both' }}
+          SONGSMITH_ARENA_PRECOMPLETED: "qwen:A"
         run: |
           set +x
           if [ -z "${GROQ_API_KEY:-}" ]; then
-            printf '%s\n' '# Songsmith Automated Test Arena' '' '- Status: BLOCKED_SECRET_MISSING' '- No model calls were made.' > "$SONGSMITH_ARENA_REPORT"
+            printf '%s\\n' '# Songsmith Automated Test Arena' '' '- Status: BLOCKED_SECRET_MISSING' '- No model calls were made.' > "$SONGSMITH_ARENA_REPORT"
+            printf '{"version":1,"sourceCommit":"%s","campaignVersion":1,"results":[],"skippedResults":[]}\\n' "$SONGSMITH_ARENA_SOURCE_COMMIT" > "$SONGSMITH_ARENA_STATE"
             exit 78
           fi
           node --experimental-strip-types tools/songsmith-arena.mjs
 
-      - name: Upload complete report
+      - name: Upload report and checkpoint
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
           name: songsmith-arena-${{ github.run_id }}
-          path: songsmith-arena-report.md
+          path: |
+            songsmith-arena-report.md
+            songsmith-arena-state.json
           if-no-files-found: warn
           retention-days: 30
-
