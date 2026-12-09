@@ -177,9 +177,8 @@ function addHistory(history, userMessage, assistantMessage) {
 function appendResult(model, testId, title, action, message, record) {
   let existing = results.find((entry) => entry.model === model.id && entry.testId === testId);
   if (!existing) {
-    const reportTitle = testId === "E" && model.id === "openai/gpt-oss-120b"
-      ? "Modellübergreifender Revisionstest: GPT-OSS 120B überarbeitet Qwen 3.8 27B"
-      : testId === "E" ? "Revisionstest: Qwen 3.8 27B überarbeitet eigenen Entwurf" : title;
+    const reportTitle = testId.startsWith("E-cross") ? "Modellübergreifender Revisionstest — " + title
+      : testId === "E" ? "Revisionstest mit eigenem Modellentwurf" : title;
     existing = { model: model.id, modelLabel: model.label, maxCompletionTokens: model.maxTokens, testId, title: reportTitle, executionType: executionType(testId, model), promptRevision: PROMPT_REVISION, turns: [] };
     results.push(existing);
   }
