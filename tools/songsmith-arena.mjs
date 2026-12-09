@@ -482,25 +482,41 @@ async function run() {
       if (!cases.includes(test.id)) continue;
       for (const model of models) {
         if (haltReason) break;
-        if (hasSuccessfulTest(test.id, model)) { noteSkipped(test.id, model, "bereits vollständig und strukturell erfolgreich im Checkpoint"); continue; }
-        if (wasSeededComplete(test.id, model)) { noteSkipped(test.id, model, "bereits erfolgreich im referenzierten Vorlauf; Originalartefakt bleibt erhalten"); continue; }
+        if (modelBlockedByRateLimit(model)) { noteSkipped(test.id, model, "nach HTTP 429 dieses Modells bis zum Rate-Limit-Reset ausgesetzt"); continue; }
+        if (hasSuccessfulTest(test.id, model)) { noteSkipped(test.id, model, "bereits vollständig und strukturell erfolgreich im Checkpoint derselben Promptrevision"); continue; }
         const initialState = stateFor(test.briefing, test.artifacts, test.production || null, []);
         await runTurn(model, test.id, test.title, initialState, test.message, test.action);
         saveReport(haltReason || "RUNNING");
       }
     }
     if (!haltReason && cases.includes("D")) {
-      for (const model of models) { await runConversationD(model); if (haltReason) break; }
+      for (const model of models) {
+        if (modelBlockedByRateLimit(model)) { noteSkipped("D", model, "nach HTTP 429 dieses Modells bis zum Rate-Limit-Reset ausgesetzt"); continue; }
+        await runConversationD(model);
+        if (haltReason) break;
+      }
     }
     if (!haltReason && cases.includes("E")) {
-      const draft = qwenDraftC();
-      if (!draft) for (const model of models) noteSkipped("E", model, "kein strukturell vollständiger Qwen-C-Entwurf vorhanden");
-      else for (const model of models) { if (haltReason) break; await runRevisionE(model, draft); }
+      const drafts = new Map(models.map((model) => [model.id, modelDraftC(model)]));
+      for (const model of models) {
+        if (haltReason) break;
+        const ownDraft = drafts.get(model.id);
+        if (!ownDraft) { noteSkipped("E", model, "kein strukturell vollständiger C-Entwurf desselben Modells und derselben Promptrevision vorhanden"); continue; }
+        await runRevisionE(model, ownDraft, model, "E");
+      }
+      const qwen = MODELS[0], gpt = MODELS[1], qwenDraft = drafts.get(qwen.id), gptDraft = drafts.get(gpt.id);
+      if (!haltReason && qwenDraft && models.some((item) => item.id === gpt.id)) {
+        await runRevisionE(gpt, qwenDraft, qwen, "E-cross-Qwen-to-GPT");
+      }
+      if (!haltReason && gptDraft && qwenDraft && models.some((item) => item.id === qwen.id)) {
+        await runRevisionE(qwen, gptDraft, gpt, "E-cross-GPT-to-Qwen");
+      }
     }
-    const hadErrors = results.some((result) => result.turns.some((turn) => turn.error));
-    const qualityGaps = results.some((result) => { const last = result.turns[result.turns.length - 1]; return last && !last.error && last.technicalValidity?.status === "VALID" && !last.creativeCompleteness?.candidate; });
-    const missingRevisionSource = skippedResults.some((item) => item.testId === "E" && item.reason.includes("kein strukturell vollständiger"));
-    status = haltReason === "HTTP_429" ? "HALTED_RATE_LIMIT" : haltReason ? "HALTED_OR_SKIPPED" : hadErrors ? "COMPLETED_WITH_ERRORS" : qualityGaps ? "COMPLETED_WITH_QUALITY_GAPS" : missingRevisionSource ? "COMPLETED_WITH_SKIPS" : skippedResults.length ? "COMPLETED_WITH_SKIPS" : "COMPLETED";
+    const currentResults = results.filter((result) => result.promptRevision === PROMPT_REVISION);
+    const hadErrors = currentResults.some((result) => result.turns.some((turn) => turn.error));
+    const qualityGaps = currentResults.some((result) => { const last = result.turns[result.turns.length - 1]; return last && !last.error && last.technicalValidity?.status === "VALID" && !last.creativeCompleteness?.candidate; });
+    const anyModelBlocked = results.some((result) => result.promptRevision === PROMPT_REVISION && result.turns.some((turn) => turn.error?.status === 429));
+    status = haltReason ? "HALTED_RATE_LIMIT_OR_PROVIDER_ERROR" : hadErrors ? "COMPLETED_WITH_ERRORS" : qualityGaps ? "COMPLETED_WITH_QUALITY_GAPS" : anyModelBlocked || skippedResults.length ? "COMPLETED_WITH_SKIPS" : "COMPLETED";
   } catch (error) {
     safeError = typeof error?.message === "string" && /^[A-Z0-9_]{1,64}$/.test(error.message) ? error.message : "ARENA_FAILED_CLOSED";
     status = "FAILED_CLOSED";
