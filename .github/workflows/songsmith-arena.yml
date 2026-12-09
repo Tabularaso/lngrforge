@@ -17,6 +17,12 @@ on:
           - both
           - qwen
           - gpt-oss
+  # Temporary single run, restricted to this branch and this workflow file.
+  push:
+    branches:
+      - feature/songsmith-awakening
+    paths:
+      - .github/workflows/songsmith-arena.yml
 
 permissions:
   contents: read
@@ -35,7 +41,7 @@ jobs:
       - name: Checkout pinned test source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: e5fde3b36ccbf20e10ba8c22d06a1205c5e0a8b1
+          ref: 9a97d839a2d3fe1f67fd8d9382288779d23d886b
           persist-credentials: false
 
       - name: Select Node.js runtime
@@ -75,14 +81,14 @@ jobs:
         run: node --experimental-strip-types tools/songsmith-arena.mjs --self-test
 
       - name: Run selected synthetic model campaign
-        if: github.event_name == 'workflow_dispatch'
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          SONGSMITH_ARENA_SOURCE_COMMIT: e5fde3b36ccbf20e10ba8c22d06a1205c5e0a8b1
+          SONGSMITH_ARENA_SOURCE_COMMIT: 9a97d839a2d3fe1f67fd8d9382288779d23d886b
           SONGSMITH_ARENA_REPORT: ${{ github.workspace }}/songsmith-arena-report.md
           SONGSMITH_ARENA_STATE: ${{ github.workspace }}/songsmith-arena-state.json
-          SONGSMITH_ARENA_CASES: ${{ github.event.inputs.cases || 'A,B,C,D,E' }}
-          SONGSMITH_ARENA_MODELS: ${{ github.event.inputs.models || 'both' }}
+          SONGSMITH_ARENA_CASES: ${{ github.event_name == 'push' && 'A,B,C,D,E' || github.event.inputs.cases || 'A,B,C,D,E' }}
+          SONGSMITH_ARENA_MODELS: ${{ github.event_name == 'push' && 'gpt-oss' || github.event.inputs.models || 'both' }}
         run: |
           set +x
           if [ -z "${GROQ_API_KEY:-}" ]; then
