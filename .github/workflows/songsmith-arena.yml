@@ -1,0 +1,50 @@
+name: Songsmith Automated Test Arena
+
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: songsmith-arena
+  cancel-in-progress: false
+
+jobs:
+  arena:
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - name: Checkout pinned test source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: 288135202a241641ce0e9cee4efb25b105200a8a
+          persist-credentials: false
+
+      - name: Select Node.js runtime
+        uses: actions/setup-node@cdca7365b2dadb8aad0a33bc7601856ffabcc48e
+        with:
+          node-version: "24"
+
+      - name: Run synthetic model campaign
+        env:
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
+          SONGSMITH_ARENA_SOURCE_COMMIT: 288135202a241641ce0e9cee4efb25b105200a8a
+          SONGSMITH_ARENA_REPORT: ${{ github.workspace }}/songsmith-arena-report.md
+        run: |
+          set +x
+          if [ -z "${GROQ_API_KEY:-}" ]; then
+            printf '%s\n' '# Songsmith Automated Test Arena' '' '- Status: BLOCKED_SECRET_MISSING' '- No model calls were made.' > "$SONGSMITH_ARENA_REPORT"
+            exit 78
+          fi
+          node --experimental-strip-types tools/songsmith-arena.mjs
+
+      - name: Upload complete report
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: songsmith-arena-${{ github.run_id }}
+          path: songsmith-arena-report.md
+          if-no-files-found: warn
+          retention-days: 30
+
