@@ -203,11 +203,11 @@ async function run() {
     const item = getCase(id);
     if (!item) continue;
     if (bard) {
-      if (records.some((r) => r.variant === "B" && r.testId === id && r.stage === "Bard" && !r.error)) continue;
+      if (records.some((r) => r.variant === "B" && r.model === MODEL && r.testId === id && r.stage === "Bard" && !r.error)) continue;
       await callGroq({ testId: id, stage: "Bard", system: BARD_SYSTEM, user: item.message, maxTokens: MODEL_OUTPUT_BUDGET });
       continue;
     }
-    if (records.some((r) => r.variant === "C" && r.testId === id && r.stage === "Bard" && !r.error)) continue;
+    if (records.some((r) => r.variant === "C" && r.model === MODEL && r.testId === id && r.stage === "Bard" && !r.error)) continue;
     const director = await callGroq({ testId: id, stage: "Creative Director", system: DIRECTOR_SYSTEM, user: item.message, maxTokens: DIRECTOR_OUTPUT_BUDGET });
     const brief = director.response.trim();
     if (!brief || brief.length > 3_000) { haltReason = "Creative Director output was empty or over the brief limit"; save(); throw new Error("DIRECTOR_BRIEF_INVALID"); }
