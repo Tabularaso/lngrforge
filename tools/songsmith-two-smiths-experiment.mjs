@@ -3,7 +3,6 @@ import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
 import { fileURLToPath } from "node:url";
-import { createGroqProvider } from "../lib/songsmith/provider.mjs";
 
 const ROOT = path.resolve(path.dirname(fileURLToPath(import.meta.url)), "..");
 const CAMPAIGN_PATH = path.join(ROOT, "tests/fixtures/songsmith-arena-campaign.json");
@@ -25,6 +24,7 @@ const phase = process.env.SONGSMITH_TWO_SMITHS_PHASE || "bard";
 let records = [];
 let haltReason = null;
 let lastCallAt = 0;
+let completed = false;
 
 const BARD_SYSTEM = [
   "Du bist The Bard, ein professioneller Songwriter. Du erhältst ausschließlich einen Kundenauftrag oder ein knappes Songbriefing. Schreibe vollständige, eigenständige Lyrics in der verlangten Sprache.",
@@ -153,7 +153,7 @@ function renderReport() {
   const lines = [
     "# Songsmith – The Two Smiths: Proof of Creativity",
     "",
-    "- Laufstatus: " + (haltReason ? "CONTROLLED_STOP" : "IN_PROGRESS_OR_COMPLETED"),
+    "- Laufstatus: " + (haltReason ? "CONTROLLED_STOP" : completed ? "COMPLETED" : "IN_PROGRESS"),
     "- Ausgangscommit: 5d2172b11fdaf76bb2fa2ce7320a4f29fcd1defe",
     "- Promptrevision Baseline A: craft-quality-v5-2026-12-09",
     "- Baselinequelle: GitHub Actions run 48411703769; vollständige Originalantworten als unveränderte Textdaten",
@@ -234,6 +234,7 @@ async function run() {
     const writerInput = "Song briefing for lyrics only:\n" + JSON.stringify(brief);
     await callGroq({ testId: id, stage: "Bard", system: BARD_SYSTEM, user: writerInput, maxTokens: MODEL_OUTPUT_BUDGET });
   }
+  completed = true;
   save();
 }
 function selfTest() {
