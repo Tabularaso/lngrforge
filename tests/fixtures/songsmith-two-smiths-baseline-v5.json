@@ -1,0 +1,152 @@
+{
+  "schemaVersion": 1,
+  "source": "Original live report; no model answers generated or modified",
+  "runId": 48411703769,
+  "capturedAt": "2026-12-09",
+  "model": "openai/gpt-oss-120b",
+  "cases": [
+    {
+      "testId": "A",
+      "model": "openai/gpt-oss-120b",
+      "promptRevision": "craft-quality-v5-2026-12-09",
+      "maxCompletionTokens": 1800,
+      "temperature": 0.7,
+      "reasoningEffort": "low",
+      "includeReasoning": false,
+      "response": {
+        "reply": "Hier ist dein Song für den zehnten Hochzeitstag – komplett mit Text und einem passenden Style‑Prompt.",
+        "briefing": {
+          "occasion": "Zehnter Hochzeitstag",
+          "recipient": "Meine Frau",
+          "language": "Deutsch",
+          "genre": "",
+          "mood": "Emotional, aber nicht kitschig",
+          "vocals": "",
+          "story": "Auf einem Festival kennengelernt; viele Höhen und Tiefen erlebt; ein Haus gebaut; eine Tochter bekommen; ich würde mich jederzeit wieder für sie entscheiden.",
+          "duration": "",
+          "wishes": "Alle weiteren musikalischen Entscheidungen sind frei.",
+          "title": "The Day of Destiny"
+        },
+        "artifacts": {
+          "lyrics": "[Verse 1]\nWir trafen uns im Sommer, das Herz schlug laut im Takt,\nLichter flackerten, Musik trug uns fort.\nEin Blick, ein Lächeln – das war unser erster Pakt,\nEin Festival, das unser Leben neu sortiert.\n\n[Chorus]\nThe Day of Destiny, du bist mein Licht,\nDurch Sturm und Sonnenschein, wir steh'n zusammen.\nJeder Tag mit dir ist ein Gedicht,\nIch wähl' dich immer wieder, Hand in Hand.\n\n[Verse 2]\nWir bauten ein Haus, Stein auf Stein, ein Heim,\nHaben gelacht, geweint, doch nie aufgegeben.\nUnsere Tochter kam, ihr Lachen wie ein Reim,\nSie zeigt uns täglich, warum wir lieben.\n\n[Chorus]\nThe Day of Destiny, du bist mein Licht,\nDurch Sturm und Sonnenschein, wir steh'n zusammen.\nJeder Tag mit dir ist ein Gedicht,\nIch wähl' dich immer wieder, Hand in Hand.\n\n[Bridge]\nWenn die Schatten länger werden, denk ich zurück\nan das erste Lied, das wir tanzten, und ich weiß:\nUnser Weg ist stark, unser Herz ein Glück,\nGemeinsam finden wir das ewige Gleis.\n\n[Final Chorus]\nThe Day of Destiny, du bist mein Licht,\nDurch Sturm und Sonnenschein, wir steh'n zusammen.\nJeder Tag mit dir ist ein Gedicht,\nIch wähl' dich immer wieder, Hand in Hand.\n\n[Outro]\nZehn Jahre, ein Versprechen, das nie zerbricht,\nUnsere Liebe bleibt, wie ein leiser Klang.",
+          "style": "Genre: Pop‑Ballade, Subgenre: moderner Singer‑Songwriter. Tempo: mittleres 90 BPM, Energie: warm, emotional. Gesang: klare männliche Lead‑Stimme, leichte Hintergrundharmonien im Refrain. Arrangement: akustische Gitarre‑Arpeggios, dezente Streicher‑Pads, subtiler Percussion‑Loop, tiefer Bass für Tiefe. Dynamik: ruhige Strophen, steigender Aufbau zum Chorus, Bridge mit reduziertem Instrumental, Full‑Sound im Final Chorus. Produktion: warmes, analog‑ähnliches Klangbild, leichte Hall für Raum, klare Vocals im Vordergrund."
+        },
+        "nextField": null,
+        "titles": [
+          "The Day of Destiny"
+        ]
+      },
+      "usage": {
+        "queue_time": 0.022670218,
+        "prompt_tokens": 2930,
+        "prompt_time": 0.156553998,
+        "completion_tokens": 797,
+        "completion_time": 1.671558524,
+        "total_tokens": 3727,
+        "total_time": 1.828112522,
+        "completion_tokens_details": {
+          "reasoning_tokens": 84
+        }
+      },
+      "latencyMs": 2001,
+      "finishReason": "stop"
+    },
+    {
+      "testId": "B",
+      "model": "openai/gpt-oss-120b",
+      "promptRevision": "craft-quality-v5-2026-12-09",
+      "maxCompletionTokens": 1800,
+      "temperature": 0.7,
+      "reasoningEffort": "low",
+      "includeReasoning": false,
+      "response": {
+        "reply": "Hier kommt dein bayerisch‑metallischer Country‑Geburtstagslader – mitsingen und anstoßen!",
+        "briefing": {
+          "occasion": "40. Geburtstag",
+          "recipient": "bester Freund",
+          "language": "Bayerischer Dialekt",
+          "genre": "Heavy Metal meets Country",
+          "mood": "Richtig lustig, gesellig und mitsingbar",
+          "vocals": "",
+          "story": "Der Freund wird 40, liebt Traktoren, Bier, Heavy Metal und Country.",
+          "duration": "",
+          "wishes": "Ein Refrain, den alle mitsingen können.",
+          "title": ""
+        },
+        "artifacts": {
+          "lyrics": "[Verse 1]\nHeut is a Tag, da unser Held\nvierzig Joahr, des is koa G’spiel.\nMit'm Traktor staht er in der Gass,\nund schraubt a Riff, des klingt nach Bass.\n\n[Chorus]\nOans, zwoa, drei, Prost, Prost, Prost!\nMit'm Bier in da Hand, wir schunkeln host!\nTraktor dröhnt, die Gitarre heult,\nauf unsern Freund, des Herz, des g’feult!\nAlle sing’n: \"Hau nei, du Held!\"\n\n[Verse 2]\nOb Country‑Mundart oder Metal‑Schrei,\ner lässt die Scheiben fliegen, frei.\nSein Helm aus Stroh, sein Stiefel fest,\nwir feiern bis der Mond uns verlässt.\n\n[Chorus]\nOans, zwoa, drei, Prost, Prost, Prost!\nMit'm Bier in da Hand, wir schunkeln host!\nTraktor dröhnt, die Gitarre heult,\nauf unsern Freund, des Herz, des g’feult!\nAlle sing’n: \"Hau nei, du Held!\"\n\n[Bridge]\nDa Sound vom Motor, a Donnerhall,\nwir tanzen, schunkeln, rufen: \"Hau da Ball!\"\n\n[Final Chorus]\nOans, zwoa, drei, Prost, Prost, Prost!\nMit'm Bier in da Hand, wir schunkeln host!\nTraktor dröhnt, die Gitarre heult,\nauf unsern Freund, des Herz, des g’feult!\nAlle rufen: \"Hau nei, du Held!\" – Auf die nächsten 40!",
+          "style": "Genre: Heavy Metal Country Fusion; Tempo: 140 BPM; Energy: high, party vibe; Vocals: gritty male lead with group chant chorus; Instruments: distorted electric guitars, acoustic steel‑guitar, driving drum kit, bass, fiddle, occasional banjo lick, background crowd claps; Arrangement: intro riff, verse‑chorus‑verse‑chorus‑bridge‑final chorus, ending with crowd chant; Dynamics: loud verses, sing‑along chorus with slightly reduced mix for crowd vocals; Production: warm analog feel, slight reverb on vocals, punchy drums, prominent low‑end for tractor rumble effect."
+        },
+        "nextField": null,
+        "titles": [
+          "Traktor‑Metall-Feier",
+          "Bier, Blech & Country",
+          "40 Jahre Vollgas"
+        ]
+      },
+      "usage": {
+        "queue_time": 0.12970804,
+        "prompt_tokens": 2882,
+        "prompt_time": 0.188332194,
+        "completion_tokens": 790,
+        "completion_time": 1.651805417,
+        "total_tokens": 3672,
+        "total_time": 1.8401376109999998,
+        "completion_tokens_details": {
+          "reasoning_tokens": 49
+        }
+      },
+      "latencyMs": 2031,
+      "finishReason": "stop"
+    },
+    {
+      "testId": "C",
+      "model": "openai/gpt-oss-120b",
+      "promptRevision": "craft-quality-v5-2026-12-09",
+      "maxCompletionTokens": 1800,
+      "temperature": 0.7,
+      "reasoningEffort": "low",
+      "includeReasoning": false,
+      "response": {
+        "reply": "Hier kommt deine epische Power‑Metal‑Hymne – bereit, die letzte Taverne zum Beben zu bringen!",
+        "briefing": {
+          "occasion": "",
+          "recipient": "A group of adventurers",
+          "language": "English",
+          "genre": "Power Metal",
+          "mood": "Pure energy, epic madness; not melancholic",
+          "vocals": "Aggressive male lead vocals; layered male choir in the chorus",
+          "story": "A group of adventurers celebrates together in the last tavern still standing after the end of the world.",
+          "duration": "",
+          "wishes": "185 BPM; fast double bass drums; melodic guitar solos; orchestral elements; huge sing‑along chorus with layered male choir; no melancholic ballad.",
+          "title": "The Last Tavern Standing"
+        },
+        "artifacts": {
+          "lyrics": "[Verse 1]\nWe ride through ash and ruin, the sky a shattered glass\nOur swords are scarred, our hearts still thunder, we’ve walked the final pass\nThe world has fallen, fire’s gone cold, but steel still sings its roar\nWe find the only light that burns – the tavern’s iron door\n\n[Chorus]\nRaise the flag, the ale runs high, the night will never end!\nIn The Last Tavern Standing, we drink till worlds ascend!\nMen of fire, voices ringing, a choir of steel‑born pride\nTogether we’ll defy the void, forever side by side!\n\n[Verse 2]\nThe walls are cracked, the hearth still glows, the drums of fate beat fast\nOur battle‑songs echo louder, the future’s forged at last\nWith every tankard raised we claim the night, the darkness can’t contain\nThe legend lives where we all stand, in fire‑kissed champagne\n\n[Chorus]\nRaise the flag, the ale runs high, the night will never end!\nIn The Last Tavern Standing, we drink till worlds ascend!\nMen of fire, voices ringing, a choir of steel‑born pride\nTogether we’ll defy the void, forever side by side!\n\n[Bridge]\nOrchestral thunder rolls, strings of destiny entwine\nGuitars scream sunrise, the double‑bass a storm divine\nWe shout the oath of endless nights, no end can break this creed\nThe tavern stands, our souls alight, the world’s last noble deed\n\n[Final Chorus]\nRaise the flag, the ale runs high, the night will never end!\nIn The Last Tavern Standing, we drink till worlds ascend!\nMen of fire, voices ringing, a choir of steel‑born pride\nTogether we’ll defy the void, forever side by side!\n\n(Ending chant) \nLast tavern standing, forever we will raise!\n",
+          "style": "Genre: Power Metal; Subgenre: Epic/Orchestral Power Metal. Tempo: 185 BPM, high energy. Rhythm: fast double‑bass drumming, driving gallop. Lead vocals: aggressive male, gritty tone. Chorus: layered male choir, anthemic sing‑along. Guitars: twin lead melodies, soaring solos, tight palm‑muted riffs. Bass: tight, fast, supporting the double‑bass. Orchestration: cinematic strings, brass hits, choir pads for epic backdrop. Arrangement: intro riff → Verse 1 → Chorus → Verse 2 → Chorus → Bridge (orchestral swell, solo) → Final Chorus with expanded choir → short chant outro. Production: crisp drums, punchy bass, bright distorted guitars, wide stereo orchestral layers, reverb‑rich choir for massive impact."
+        },
+        "nextField": null,
+        "titles": [
+          "The Last Tavern Standing"
+        ]
+      },
+      "usage": {
+        "queue_time": 0.023175176,
+        "prompt_tokens": 2985,
+        "prompt_time": 0.028190503,
+        "completion_tokens": 860,
+        "completion_time": 1.805545846,
+        "total_tokens": 3845,
+        "total_time": 1.833736349,
+        "prompt_tokens_details": {
+          "cached_tokens": 2560
+        },
+        "completion_tokens_details": {
+          "reasoning_tokens": 42
+        }
+      },
+      "latencyMs": 1915,
+      "finishReason": "stop"
+    }
+  ]
+}
