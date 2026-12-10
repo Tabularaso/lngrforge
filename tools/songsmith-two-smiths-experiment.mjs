@@ -98,6 +98,7 @@ async function callProvider({ testId, stage, system, user, maxTokens }) {
       messages: [{ role: "system", content: system }, { role: "user", content: user }],
     };
     const requestHeaders = { "content-type": "application/json", authorization: "Bearer " + apiKey };
+    if (PROVIDER === "openrouter") requestBody.provider = { allow_fallbacks: false };
     if (PROVIDER === "groq") {
       delete requestBody.max_tokens;
       requestBody.reasoning_effort = "low";
