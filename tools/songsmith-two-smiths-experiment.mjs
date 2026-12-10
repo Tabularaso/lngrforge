@@ -1,5 +1,5 @@
-#  two-smiths-runner-revision: compact-director-brief-v1
 #!/usr/bin/env node
+// two-smiths-runner-revision: compact-director-brief-v1
 import assert from "node:assert/strict";
 import fs from "node:fs";
 import path from "node:path";
