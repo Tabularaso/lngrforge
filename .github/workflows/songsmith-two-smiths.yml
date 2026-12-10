@@ -17,13 +17,19 @@ on:
           - bard
           - two-smiths
       model:
-        description: "Groq-Modell"
+        description: "Allowlistetes kostenloses Provider-Modell"
         required: true
         default: "openai/gpt-oss-120b"
         type: choice
         options:
           - openai/gpt-oss-120b
           - qwen/qwen3.8-27b
+          - @cf/zai-org/glm-4.7-flash
+          - @cf/google/gemma-4-26b-a4b-it
+          - @cf/nvidia/nemotron-3-120b-a12b
+          - nvidia/nemotron-3-ultra-550b-a55b:free
+          - google/gemma-4-31b-it:free
+          - google/gemma-4-26b-a4b-it:free
 
 permissions:
   contents: read
@@ -82,15 +88,18 @@ jobs:
         run: node --experimental-strip-types tools/songsmith-two-smiths-experiment.mjs --self-test
 
       - name: Run isolated model experiment
-        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        if: github.event_name == 'workflow_dispatch'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: 7afe7d4b9591cd7c168c7f6c66e5c6a1c4f66e8f
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+          OPENROUTER_API_KEY: ${{ secrets.OPENROUTER_API_KEY }}
+          SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: c79be7e1bef9cc065d7af1b844373d2a854d7617
           SONGSMITH_TWO_SMITHS_REPORT: ${{ github.workspace }}/songsmith-two-smiths-report.md
           SONGSMITH_TWO_SMITHS_STATE: ${{ github.workspace }}/songsmith-two-smiths-state.json
-          SONGSMITH_TWO_SMITHS_CASES: ${{ github.event_name == 'push' && 'A,C' || inputs.cases || 'A,B,C' }}
-          SONGSMITH_TWO_SMITHS_PHASE: ${{ github.event_name == 'push' && 'bard' || inputs.phase || 'bard' }}
-          SONGSMITH_TWO_SMITHS_MODEL: ${{ github.event_name == 'push' && 'qwen/qwen3.8-27b' || inputs.model || 'openai/gpt-oss-120b' }}
+          SONGSMITH_TWO_SMITHS_CASES: ${{ inputs.cases || 'A,B,C' }}
+          SONGSMITH_TWO_SMITHS_PHASE: ${{ inputs.phase || 'bard' }}
+          SONGSMITH_TWO_SMITHS_MODEL: ${{ inputs.model || 'openai/gpt-oss-120b' }}
         run: |
           set +x
           if [ -z "${GROQ_API_KEY:-}" ]; then
