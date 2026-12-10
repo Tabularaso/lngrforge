@@ -94,8 +94,8 @@ jobs:
           SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: abf40c4d3c8069674e51b8b3fdd39a7db0825649
           SONGSMITH_TWO_SMITHS_REPORT: ${{ github.workspace }}/songsmith-two-smiths-report.md
           SONGSMITH_TWO_SMITHS_STATE: ${{ github.workspace }}/songsmith-two-smiths-state.json
-          SONGSMITH_TWO_SMITHS_CASES: ${{ github.event_name == 'push' && 'A,B,C' || inputs.cases || 'A,B,C' }}
-          SONGSMITH_TWO_SMITHS_PHASE: ${{ github.event_name == 'push' && 'bard' || inputs.phase || 'bard' }}
+          SONGSMITH_TWO_SMITHS_CASES: ${{ github.event_name == 'push' && 'B' || inputs.cases || 'A,B,C' }}
+          SONGSMITH_TWO_SMITHS_PHASE: ${{ github.event_name == 'push' && 'two-smiths' || inputs.phase || 'bard' }}
           SONGSMITH_TWO_SMITHS_MODEL: ${{ github.event_name == 'push' && 'openai/gpt-oss-120b' || inputs.model || 'openai/gpt-oss-120b' }}
         run: |
           set +x
