@@ -11,13 +11,23 @@ const BASELINE_PATH = path.join(ROOT, "tests/fixtures/songsmith-two-smiths-basel
 const REPORT_PATH = process.env.SONGSMITH_TWO_SMITHS_REPORT || path.join(ROOT, "songsmith-two-smiths-report.md");
 const STATE_PATH = process.env.SONGSMITH_TWO_SMITHS_STATE || path.join(ROOT, "songsmith-two-smiths-state.json");
 const MODEL = process.env.SONGSMITH_TWO_SMITHS_MODEL || "openai/gpt-oss-120b";
+const PROVIDER = MODEL.startsWith("@cf/") ? "cloudflare" : MODEL.endsWith(":free") ? "openrouter" : "groq";
 const MODEL_LABEL = MODEL === "openai/gpt-oss-120b" ? "GPT-OSS 120B" : MODEL;
+const MODEL_ALLOWLIST = {
+  groq: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
+  cloudflare: ["@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it", "@cf/nvidia/nemotron-3-120b-a12b"],
+  openrouter: ["nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"],
+};
 const BASELINE_OUTPUT_BUDGET = 1800;
 const MODEL_OUTPUT_BUDGET = MODEL === "qwen/qwen3.8-27b" ? 3600 : 1800;
 const DIRECTOR_OUTPUT_BUDGET = 600;
 const CALL_GAP_MS = 65_000;
-const ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
-const apiKey = process.env.GROQ_API_KEY;
+const apiKey = PROVIDER === "groq" ? process.env.GROQ_API_KEY
+  : PROVIDER === "cloudflare" ? process.env.CLOUDFLARE_API_TOKEN
+    : process.env.OPENROUTER_API_KEY;
+const ENDPOINT = PROVIDER === "groq" ? "https://api.groq.com/openai/v1/chat/completions"
+  : PROVIDER === "cloudflare" ? "https://api.cloudflare.com/client/v4/accounts/" + (process.env.CLOUDFLARE_ACCOUNT_ID || "") + "/ai/v1/chat/completions"
+    : "https://openrouter.ai/api/v1/chat/completions";
 const campaign = JSON.parse(fs.readFileSync(CAMPAIGN_PATH, "utf8"));
 const baseline = JSON.parse(fs.readFileSync(BASELINE_PATH, "utf8"));
 const selectedCases = (process.env.SONGSMITH_TWO_SMITHS_CASES || "A,B,C")
@@ -46,7 +56,9 @@ const DIRECTOR_SYSTEM = [
 ].join("\n");
 
 function validateRuntime() {
-  if (!apiKey || typeof apiKey !== "string" || apiKey.length < 20 || apiKey.length > 512 || /[\r\n]/.test(apiKey)) throw new Error("GROQ_SECRET_MISSING_OR_INVALID");
+  if (!MODEL_ALLOWLIST[PROVIDER]?.includes(MODEL)) throw new Error("MODEL_NOT_ALLOWLISTED_FOR_PROVIDER");
+  if (!apiKey || typeof apiKey !== "string" || apiKey.length < 20 || apiKey.length > 512 || /[\r\n]/.test(apiKey)) throw new Error("PROVIDER_SECRET_MISSING_OR_INVALID");
+  if (PROVIDER === "cloudflare" && !/^[a-f0-9]{32}$/i.test(process.env.CLOUDFLARE_ACCOUNT_ID || "")) throw new Error("CLOUDFLARE_ACCOUNT_ID_MISSING_OR_INVALID");
   if (selectedCases.length === 0) throw new Error("NO_VALID_CASES_SELECTED");
   if (!["bard", "two-smiths"].includes(phase)) throw new Error("INVALID_PHASE");
   if (!campaign.synthetic || !Array.isArray(campaign.stageOne)) throw new Error("CAMPAIGN_NOT_SYNTHETIC");
@@ -74,24 +86,30 @@ async function waitForGap() {
   const left = CALL_GAP_MS - (Date.now() - lastCallAt);
   if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
 }
-async function callGroq({ testId, stage, system, user, maxTokens }) {
+async function callProvider({ testId, stage, system, user, maxTokens }) {
   await waitForGap();
   const started = Date.now();
   let response;
   try {
+    const requestBody = {
+      model: MODEL,
+      temperature: 0.7,
+      max_tokens: maxTokens,
+      messages: [{ role: "system", content: system }, { role: "user", content: user }],
+    };
+    const requestHeaders = { "content-type": "application/json", authorization: "Bearer " + apiKey };
+    if (PROVIDER === "groq") {
+      delete requestBody.max_tokens;
+      requestBody.reasoning_effort = "low";
+      requestBody.include_reasoning = false;
+      requestBody.max_completion_tokens = maxTokens;
+    }
     response = await fetch(ENDPOINT, {
       method: "POST",
       redirect: "error",
       signal: AbortSignal.timeout(30_000),
-      headers: { "content-type": "application/json", authorization: "Bearer " + apiKey },
-      body: JSON.stringify({
-        model: MODEL,
-        temperature: 0.7,
-        reasoning_effort: "low",
-        include_reasoning: false,
-        max_completion_tokens: maxTokens,
-        messages: [{ role: "system", content: system }, { role: "user", content: user }],
-      }),
+      headers: requestHeaders,
+      body: JSON.stringify(requestBody),
     });
   } catch (error) {
     lastCallAt = Date.now();
@@ -144,6 +162,7 @@ function renderReport() {
     "- Ausgangscommit: 5d2172b11fdaf76bb2fa2ce7320a4f29fcd1defe",
     "- Promptrevision Baseline A: craft-quality-v5-2026-12-09",
     "- Baselinequelle: GitHub Actions run 48411703769; vollständige Originalantworten als unveränderte Textdaten",
+    "- Provider: " + PROVIDER,
     "- Modell: " + MODEL_LABEL + " (" + MODEL + ")",
     "- Vergleichsparameter für direkte Generierungen: temperature 0.7, reasoning_effort low, include_reasoning false, max_completion_tokens " + MODEL_OUTPUT_BUDGET,
     "- Creative-Director-Budget in C: max_completion_tokens " + DIRECTOR_OUTPUT_BUDGET + "; Bard-Budget bleibt " + MODEL_OUTPUT_BUDGET,
@@ -205,15 +224,15 @@ async function run() {
     if (!item) continue;
     if (bard) {
       if (records.some((r) => r.variant === "B" && r.model === MODEL && r.testId === id && r.stage === "Bard" && !r.error)) continue;
-      await callGroq({ testId: id, stage: "Bard", system: BARD_SYSTEM, user: item.message, maxTokens: MODEL_OUTPUT_BUDGET });
+      await callProvider({ testId: id, stage: "Bard", system: BARD_SYSTEM, user: item.message, maxTokens: MODEL_OUTPUT_BUDGET });
       continue;
     }
     if (records.some((r) => r.variant === "C" && r.model === MODEL && r.testId === id && r.stage === "Bard" && !r.error)) continue;
-    const director = await callGroq({ testId: id, stage: "Creative Director", system: DIRECTOR_SYSTEM, user: item.message, maxTokens: DIRECTOR_OUTPUT_BUDGET });
+    const director = await callProvider({ testId: id, stage: "Creative Director", system: DIRECTOR_SYSTEM, user: item.message, maxTokens: DIRECTOR_OUTPUT_BUDGET });
     const brief = director.response.trim();
     if (!brief || brief.length > 3_000) { haltReason = "Creative Director output was empty or over the brief limit"; save(); throw new Error("DIRECTOR_BRIEF_INVALID"); }
     const writerInput = "Song briefing for lyrics only:\n" + brief;
-    await callGroq({ testId: id, stage: "Bard", system: BARD_SYSTEM, user: writerInput, maxTokens: MODEL_OUTPUT_BUDGET });
+    await callProvider({ testId: id, stage: "Bard", system: BARD_SYSTEM, user: writerInput, maxTokens: MODEL_OUTPUT_BUDGET });
   }
   completed = true;
   save();
@@ -225,6 +244,9 @@ function selfTest() {
   assert.equal(baseline.model, "openai/gpt-oss-120b");
   assert.equal(baseline.cases.every((x) => x.maxCompletionTokens === BASELINE_OUTPUT_BUDGET), true);
   assert.equal(CALL_GAP_MS >= 65_000, true);
+  assert.equal(Object.values(MODEL_ALLOWLIST).flat().length, 8);
+  assert.equal(MODEL_ALLOWLIST.openrouter.every((x) => x.endsWith(":free")), true);
+  assert.equal(MODEL_ALLOWLIST.cloudflare.includes("@cf/nvidia/nemotron-3-120b-a12b"), true);
   assert.match(BARD_SYSTEM, /professioneller Songwriter/);
   assert.doesNotMatch(BARD_SYSTEM, /Website|Bestellprozess|SMTP/i);
   assert.match(DIRECTOR_SYSTEM, /Creative Director/);
