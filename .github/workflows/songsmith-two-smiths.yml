@@ -48,7 +48,7 @@ jobs:
       - name: Checkout pinned experiment source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: c79be7e1bef9cc065d7af1b844373d2a854d7617
+          ref: 65fbe42b1fdff59f379607854946eb1da653e4ef
           persist-credentials: false
 
       - name: Select Node.js runtime
@@ -94,7 +94,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ startsWith(inputs.model, '@cf/') && secrets.CLOUDFLARE_API_TOKEN || '' }}
           CLOUDFLARE_ACCOUNT_ID: ${{ startsWith(inputs.model, '@cf/') && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
           OPENROUTER_API_KEY: ${{ endsWith(inputs.model, ':free') && secrets.OPENROUTER_API_KEY || '' }}
-          SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: c79be7e1bef9cc065d7af1b844373d2a854d7617
+          SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: 65fbe42b1fdff59f379607854946eb1da653e4ef
           SONGSMITH_TWO_SMITHS_REPORT: ${{ github.workspace }}/songsmith-two-smiths-report.md
           SONGSMITH_TWO_SMITHS_STATE: ${{ github.workspace }}/songsmith-two-smiths-state.json
           SONGSMITH_TWO_SMITHS_CASES: ${{ inputs.cases || 'A,B,C' }}
