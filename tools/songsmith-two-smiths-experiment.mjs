@@ -40,25 +40,8 @@ const DIRECTOR_SYSTEM = [
   "Du bist The Songsmith als Creative Director. Erstelle aus dem Kundenauftrag ein knappes, präzises Briefing für einen professionellen Songwriter.",
   "Erfasse nur bestätigte Vorgaben und trenne die Erzählung von musikalischen Produktionswünschen. Erfinde keine persönlichen Fakten.",
   "Wähle fehlende musikalische Details passend zum Auftrag. Übermittle Titel, Sprache, Genre, Tempo, Gesang, Stimmung, bestätigte Story-Beats, Lyrics-Beschränkungen und einen präzisen ACE-Music-Style-Prompt (maximal 850 Zeichen).",
-  "Das Briefing muss vollständig genug sein, damit ein Songwriter ohne Originalnachricht die Aufgabe korrekt lösen kann. Keine Lyrics schreiben. Antworte ausschließlich als gültiges JSON mit exakt den Feldern title, language, genre, tempo, vocals, mood, storyBeats (String-Array), lyricalConstraints (String-Array) und stylePrompt."
+  "Das Briefing muss vollständig genug sein, damit ein Songwriter ohne Originalnachricht die Aufgabe korrekt lösen kann. Keine Lyrics schreiben. Antworte als kompaktes Textbriefing mit höchstens 8 Stichpunkten und höchstens 120 Wörtern: Titel, Sprache, Genre, Tempo, Gesang, Stimmung, bestätigte Story-Beats, Lyrics-Beschränkungen und ACE-Style-Prompt (maximal 850 Zeichen)."
 ].join("\n");
-
-const directorSchema = {
-  type: "object",
-  properties: {
-    title: { type: "string" },
-    language: { type: "string" },
-    genre: { type: "string" },
-    tempo: { type: "string" },
-    vocals: { type: "string" },
-    mood: { type: "string" },
-    storyBeats: { type: "array", items: { type: "string" } },
-    lyricalConstraints: { type: "array", items: { type: "string" } },
-    stylePrompt: { type: "string" },
-  },
-  required: ["title", "language", "genre", "tempo", "vocals", "mood", "storyBeats", "lyricalConstraints", "stylePrompt"],
-  additionalProperties: false,
-};
 
 function validateRuntime() {
   if (!apiKey || typeof apiKey !== "string" || apiKey.length < 20 || apiKey.length > 512 || /[\r\n]/.test(apiKey)) throw new Error("GROQ_SECRET_MISSING_OR_INVALID");
@@ -89,7 +72,7 @@ async function waitForGap() {
   const left = CALL_GAP_MS - (Date.now() - lastCallAt);
   if (left > 0) await new Promise((resolve) => setTimeout(resolve, left));
 }
-async function callGroq({ testId, stage, system, user, maxTokens, structured = false }) {
+async function callGroq({ testId, stage, system, user, maxTokens }) {
   await waitForGap();
   const started = Date.now();
   let response;
@@ -105,7 +88,6 @@ async function callGroq({ testId, stage, system, user, maxTokens, structured = f
         reasoning_effort: "low",
         include_reasoning: false,
         max_completion_tokens: maxTokens,
-        ...(structured ? { response_format: { type: "json_schema", json_schema: { name: "creative_brief", strict: true, schema: directorSchema } } } : {}),
         messages: [{ role: "system", content: system }, { role: "user", content: user }],
       }),
     });
@@ -141,10 +123,13 @@ async function callGroq({ testId, stage, system, user, maxTokens, structured = f
       finishReason: choice?.finish_reason || null, usage: usageOf(data), rateLimitHeaders: headers, error: "MISSING_TEXT_CONTENT" };
     records.push(record); save(); throw new Error("MISSING_TEXT_CONTENT");
   }
+  const finishReason = choice?.finish_reason || null;
   const record = { testId, variant: phase === "bard" ? "B" : "C", stage, model: MODEL, maxCompletionTokens: maxTokens,
     temperature: 0.7, reasoningEffort: "low", includeReasoning: false, latencyMs, httpStatus: response.status,
-    finishReason: choice?.finish_reason || null, usage: usageOf(data), rateLimitHeaders: headers, response: content };
+    finishReason, usage: usageOf(data), rateLimitHeaders: headers, response: content,
+    ...(finishReason === "length" ? { error: "MODEL_COMPLETION_TRUNCATED" } : {}) };
   records.push(record); save();
+  if (finishReason === "length") { haltReason = "Provider completion was truncated at the configured token budget"; save(); throw new Error("MODEL_COMPLETION_TRUNCATED"); }
   return record;
 }
 function fourFence(s) { return "~~~~text\n" + s + "\n~~~~"; }
@@ -184,6 +169,7 @@ function renderReport() {
         "- Status: FEHLER", "- HTTP: " + record.httpStatus, "- Parameter: " + JSON.stringify({ model: record.model, maxCompletionTokens: record.maxCompletionTokens, temperature: record.temperature, reasoningEffort: record.reasoningEffort }),
         "- Antwortzeit: " + record.latencyMs + " ms", "- Tokenverbrauch: " + JSON.stringify(record.usage), "- Diagnose: " + JSON.stringify(record.error),
         "- Rate-Limit-Header: " + JSON.stringify(record.rateLimitHeaders || {}), "");
+      if (record.response) lines.push("Unveränderte unvollständige Ausgabe:", "", fourFence(record.response), "");
       continue;
     }
     lines.push("## Variante " + record.variant + " – Test " + record.testId + " – " + record.stage, "",
@@ -222,16 +208,9 @@ async function run() {
     }
     if (records.some((r) => r.variant === "C" && r.testId === id && r.stage === "Bard" && !r.error)) continue;
     const director = await callGroq({ testId: id, stage: "Creative Director", system: DIRECTOR_SYSTEM, user: item.message, maxTokens: DIRECTOR_OUTPUT_BUDGET });
-    let brief;
-    try {
-      brief = JSON.parse(director.response);
-      if (typeof brief.title !== "string" || typeof brief.language !== "string" || typeof brief.genre !== "string" || typeof brief.stylePrompt !== "string" || !Array.isArray(brief.storyBeats) || !Array.isArray(brief.lyricalConstraints)) throw new Error("BRIEF_SCHEMA_INVALID");
-    } catch {
-      haltReason = "Creative Director output was not valid brief JSON";
-      save();
-      throw new Error("DIRECTOR_BRIEF_INVALID");
-    }
-    const writerInput = "Song briefing for lyrics only:\n" + JSON.stringify(brief);
+    const brief = director.response.trim();
+    if (!brief || brief.length > 3_000) { haltReason = "Creative Director output was empty or over the brief limit"; save(); throw new Error("DIRECTOR_BRIEF_INVALID"); }
+    const writerInput = "Song briefing for lyrics only:\n" + brief;
     await callGroq({ testId: id, stage: "Bard", system: BARD_SYSTEM, user: writerInput, maxTokens: MODEL_OUTPUT_BUDGET });
   }
   completed = true;
@@ -247,7 +226,7 @@ function selfTest() {
   assert.match(BARD_SYSTEM, /professioneller Songwriter/);
   assert.doesNotMatch(BARD_SYSTEM, /Website|Bestellprozess|SMTP/i);
   assert.match(DIRECTOR_SYSTEM, /Creative Director/);
-  assert.equal(directorSchema.required.includes("stylePrompt"), true);
+  assert.match(DIRECTOR_SYSTEM, /höchstens 120 Wörtern/);
   assert.equal(JSON.stringify({ campaign, baseline }).includes(String.fromCharCode(0xfffd)), false);
   console.log("PASS: Two Smiths experiment self-tests (no provider calls)");
 }
