@@ -48,7 +48,7 @@ jobs:
       - name: Checkout pinned experiment source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 7afe7d4b9591cd7c168c7f6c66e5c6a1c4f66e8f
+          ref: c79be7e1bef9cc065d7af1b844373d2a854d7617
           persist-credentials: false
 
       - name: Select Node.js runtime
@@ -102,9 +102,21 @@ jobs:
           SONGSMITH_TWO_SMITHS_MODEL: ${{ inputs.model || 'openai/gpt-oss-120b' }}
         run: |
           set +x
-          if [ -z "${GROQ_API_KEY:-}" ]; then
-            printf '%s\n' '# Two Smiths experiment' '' '- Status: BLOCKED_SECRET_MISSING' '- No provider calls were made.' > "$SONGSMITH_TWO_SMITHS_REPORT"
-            printf '{"schemaVersion":1,"phase":"blocked","records":[],"haltReason":"secret missing"}\n' > "$SONGSMITH_TWO_SMITHS_STATE"
+          missing_secret=0
+          case "$SONGSMITH_TWO_SMITHS_MODEL" in
+            @cf/*)
+              if [ -z "${CLOUDFLARE_API_TOKEN:-}" ] || [ -z "${CLOUDFLARE_ACCOUNT_ID:-}" ]; then missing_secret=1; fi
+              ;;
+            *:free)
+              if [ -z "${OPENROUTER_API_KEY:-}" ]; then missing_secret=1; fi
+              ;;
+            *)
+              if [ -z "${GROQ_API_KEY:-}" ]; then missing_secret=1; fi
+              ;;
+          esac
+          if [ "$missing_secret" -eq 1 ]; then
+            printf '%s\n' '# Songsmith model arena' '' '- Status: BLOCKED_PROVIDER_SECRET_MISSING' '- No provider calls were made.' > "$SONGSMITH_TWO_SMITHS_REPORT"
+            printf '{"schemaVersion":1,"phase":"blocked","records":[],"haltReason":"provider secret missing"}\n' > "$SONGSMITH_TWO_SMITHS_STATE"
             exit 78
           fi
           node --experimental-strip-types tools/songsmith-two-smiths-experiment.mjs
