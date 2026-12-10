@@ -15,7 +15,7 @@ const PROVIDER = MODEL.startsWith("@cf/") ? "cloudflare" : MODEL.endsWith(":free
 const MODEL_LABEL = MODEL === "openai/gpt-oss-120b" ? "GPT-OSS 120B" : MODEL;
 const MODEL_ALLOWLIST = {
   groq: ["openai/gpt-oss-120b", "qwen/qwen3.8-27b"],
-  cloudflare: ["@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it", "@cf/nvidia/nemotron-3-120b-a12b"],
+  cloudflare: ["@cf/zai-org/glm-4.7-flash", "@cf/google/gemma-4-26b-a4b-it"],
   openrouter: ["nvidia/nemotron-3-ultra-550b-a55b:free", "google/gemma-4-31b-it:free", "google/gemma-4-26b-a4b-it:free"],
 };
 const BASELINE_OUTPUT_BUDGET = 1800;
@@ -245,9 +245,8 @@ function selfTest() {
   assert.equal(baseline.model, "openai/gpt-oss-120b");
   assert.equal(baseline.cases.every((x) => x.maxCompletionTokens === BASELINE_OUTPUT_BUDGET), true);
   assert.equal(CALL_GAP_MS >= 65_000, true);
-  assert.equal(Object.values(MODEL_ALLOWLIST).flat().length, 8);
+  assert.equal(Object.values(MODEL_ALLOWLIST).flat().length, 7);
   assert.equal(MODEL_ALLOWLIST.openrouter.every((x) => x.endsWith(":free")), true);
-  assert.equal(MODEL_ALLOWLIST.cloudflare.includes("@cf/nvidia/nemotron-3-120b-a12b"), true);
   assert.match(BARD_SYSTEM, /professioneller Songwriter/);
   assert.doesNotMatch(BARD_SYSTEM, /Website|Bestellprozess|SMTP/i);
   assert.match(DIRECTOR_SYSTEM, /Creative Director/);
