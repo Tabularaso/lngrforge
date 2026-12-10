@@ -12,7 +12,8 @@ const REPORT_PATH = process.env.SONGSMITH_TWO_SMITHS_REPORT || path.join(ROOT, "
 const STATE_PATH = process.env.SONGSMITH_TWO_SMITHS_STATE || path.join(ROOT, "songsmith-two-smiths-state.json");
 const MODEL = process.env.SONGSMITH_TWO_SMITHS_MODEL || "openai/gpt-oss-120b";
 const MODEL_LABEL = MODEL === "openai/gpt-oss-120b" ? "GPT-OSS 120B" : MODEL;
-const MODEL_OUTPUT_BUDGET = 1800;
+const BASELINE_OUTPUT_BUDGET = 1800;
+const MODEL_OUTPUT_BUDGET = MODEL === "qwen/qwen3.8-27b" ? 3600 : 1800;
 const DIRECTOR_OUTPUT_BUDGET = 600;
 const CALL_GAP_MS = 65_000;
 const ENDPOINT = "https://api.groq.com/openai/v1/chat/completions";
@@ -222,7 +223,7 @@ function selfTest() {
   assert.deepEqual(campaign.stageOne.map((x) => x.id), ["A", "B", "C"]);
   assert.deepEqual(baseline.cases.map((x) => x.testId), ["A", "B", "C"]);
   assert.equal(baseline.model, "openai/gpt-oss-120b");
-  assert.equal(baseline.cases.every((x) => x.maxCompletionTokens === MODEL_OUTPUT_BUDGET), true);
+  assert.equal(baseline.cases.every((x) => x.maxCompletionTokens === BASELINE_OUTPUT_BUDGET), true);
   assert.equal(CALL_GAP_MS >= 65_000, true);
   assert.match(BARD_SYSTEM, /professioneller Songwriter/);
   assert.doesNotMatch(BARD_SYSTEM, /Website|Bestellprozess|SMTP/i);
