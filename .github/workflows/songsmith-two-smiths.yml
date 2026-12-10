@@ -24,12 +24,6 @@ on:
         options:
           - openai/gpt-oss-120b
           - qwen/qwen3.8-27b
-  # Temporary single branch-bound test trigger; removed after the experiment.
-  push:
-    branches:
-      - feature/songsmith-awakening
-    paths:
-      - .github/workflows/songsmith-two-smiths.yml
 
 permissions:
   contents: read
