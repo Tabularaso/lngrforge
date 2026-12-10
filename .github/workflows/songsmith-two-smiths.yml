@@ -24,6 +24,12 @@ on:
         options:
           - openai/gpt-oss-120b
           - qwen/qwen3.8-27b
+  # Temporary: run one Qwen case B on this isolated development branch.
+  push:
+    branches:
+      - feature/songsmith-awakening
+    paths:
+      - .github/workflows/songsmith-two-smiths.yml
 
 permissions:
   contents: read
@@ -42,7 +48,7 @@ jobs:
       - name: Checkout pinned experiment source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 7da5b1964eaf86edc4377f64de39f1e9b0307b1c
+          ref: a7acfae815eace0964fd889966b3919e41582705
           persist-credentials: false
 
       - name: Select Node.js runtime
@@ -85,12 +91,12 @@ jobs:
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         env:
           GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
-          SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: 7da5b1964eaf86edc4377f64de39f1e9b0307b1c
+          SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: a7acfae815eace0964fd889966b3919e41582705
           SONGSMITH_TWO_SMITHS_REPORT: ${{ github.workspace }}/songsmith-two-smiths-report.md
           SONGSMITH_TWO_SMITHS_STATE: ${{ github.workspace }}/songsmith-two-smiths-state.json
           SONGSMITH_TWO_SMITHS_CASES: ${{ github.event_name == 'push' && 'B' || inputs.cases || 'A,B,C' }}
-          SONGSMITH_TWO_SMITHS_PHASE: ${{ github.event_name == 'push' && 'two-smiths' || inputs.phase || 'bard' }}
-          SONGSMITH_TWO_SMITHS_MODEL: ${{ github.event_name == 'push' && 'openai/gpt-oss-120b' || inputs.model || 'openai/gpt-oss-120b' }}
+          SONGSMITH_TWO_SMITHS_PHASE: ${{ github.event_name == 'push' && 'bard' || inputs.phase || 'bard' }}
+          SONGSMITH_TWO_SMITHS_MODEL: ${{ github.event_name == 'push' && 'qwen/qwen3.8-27b' || inputs.model || 'openai/gpt-oss-120b' }}
         run: |
           set +x
           if [ -z "${GROQ_API_KEY:-}" ]; then
