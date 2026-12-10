@@ -1,0 +1,124 @@
+name: Songsmith Two Smiths Experiment
+
+on:
+  workflow_dispatch:
+    inputs:
+      cases:
+        description: "Testfälle A-C"
+        required: false
+        default: "A,B,C"
+        type: string
+      phase:
+        description: "Vergleichsvariante"
+        required: true
+        default: "bard"
+        type: choice
+        options:
+          - bard
+          - two-smiths
+      model:
+        description: "Groq-Modell"
+        required: true
+        default: "openai/gpt-oss-120b"
+        type: choice
+        options:
+          - openai/gpt-oss-120b
+          - qwen/qwen3.8-27b
+  # Temporary single branch-bound test trigger; removed after the experiment.
+  push:
+    branches:
+      - feature/songsmith-awakening
+    paths:
+      - .github/workflows/songsmith-two-smiths.yml
+
+permissions:
+  contents: read
+  actions: read
+
+concurrency:
+  group: songsmith-two-smiths-experiment
+  cancel-in-progress: false
+
+jobs:
+  experiment:
+    if: github.ref == 'refs/heads/feature/songsmith-awakening'
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    steps:
+      - name: Checkout pinned experiment source
+        uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
+        with:
+          ref: abf40c4d3c8069674e51b8b3fdd39a7db0825649
+          persist-credentials: false
+
+      - name: Select Node.js runtime
+        uses: actions/setup-node@cdca7365b2dadb8aad0a33bc7601856ffabcc48e
+        with:
+          node-version: "24"
+
+      - name: Restore prior experiment checkpoint
+        env:
+          GITHUB_TOKEN: \${{ github.token }}
+        run: |
+          set +x
+          api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
+          run_ids="$(curl -fsS --max-time 20 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$api/actions/workflows/songsmith-two-smiths.yml/runs?per_page=20" | jq -r --argjson current "$GITHUB_RUN_ID" '.workflow_runs[] | select(.id != $current and .status == "completed") | .id' 2>/dev/null || true)"
+          for run_id in $run_ids; do
+            artifact_json="$(curl -fsS --max-time 20 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$api/actions/runs/$run_id/artifacts" 2>/dev/null || true)"
+            artifact_id="$(printf '%s' "$artifact_json" | jq -r '[.artifacts[] | select(.expired == false and (.name | startswith("songsmith-two-smiths-")))] | first | .id // empty' 2>/dev/null || true)"
+            [ -n "$artifact_id" ] || continue
+            archive="$RUNNER_TEMP/songsmith-two-smiths-checkpoint.zip"
+            if curl -fsSL --max-time 45 -H "Authorization: Bearer $GITHUB_TOKEN" -H "Accept: application/vnd.github+json" "$api/actions/artifacts/$artifact_id/zip" -o "$archive" 2>/dev/null; then
+              if unzip -Z1 "$archive" 2>/dev/null | grep -Fxq "songsmith-two-smiths-state.json"; then
+                unzip -p "$archive" "songsmith-two-smiths-state.json" > "$GITHUB_WORKSPACE/songsmith-two-smiths-state.json"
+                unzip -p "$archive" "songsmith-two-smiths-report.md" > "$GITHUB_WORKSPACE/songsmith-two-smiths-previous-report.md" 2>/dev/null || true
+                echo "Restored a prior Two Smiths experiment checkpoint." >> "$GITHUB_STEP_SUMMARY"
+                break
+              fi
+            fi
+          done
+
+      - name: Publish previous experiment report
+        if: hashFiles('songsmith-two-smiths-previous-report.md') != ''
+        run: |
+          cat songsmith-two-smiths-previous-report.md >> "$GITHUB_STEP_SUMMARY"
+          cat songsmith-two-smiths-previous-report.md
+
+      - name: Run free local regression checks
+        run: node --experimental-strip-types tools/songsmith-two-smiths-experiment.mjs --self-test
+
+      - name: Run isolated model experiment
+        if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
+        env:
+          GROQ_API_KEY: \${{ secrets.GROQ_API_KEY }}
+          SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: abf40c4d3c8069674e51b8b3fdd39a7db0825649
+          SONGSMITH_TWO_SMITHS_REPORT: \${{ github.workspace }}/songsmith-two-smiths-report.md
+          SONGSMITH_TWO_SMITHS_STATE: \${{ github.workspace }}/songsmith-two-smiths-state.json
+          SONGSMITH_TWO_SMITHS_CASES: \${{ github.event_name == 'push' && 'A,B,C' || inputs.cases || 'A,B,C' }}
+          SONGSMITH_TWO_SMITHS_PHASE: \${{ github.event_name == 'push' && 'bard' || inputs.phase || 'bard' }}
+          SONGSMITH_TWO_SMITHS_MODEL: \${{ github.event_name == 'push' && 'openai/gpt-oss-120b' || inputs.model || 'openai/gpt-oss-120b' }}
+        run: |
+          set +x
+          if [ -z "\${GROQ_API_KEY:-}" ]; then
+            printf '%s\n' '# Two Smiths experiment' '' '- Status: BLOCKED_SECRET_MISSING' '- No provider calls were made.' > "$SONGSMITH_TWO_SMITHS_REPORT"
+            printf '{"schemaVersion":1,"phase":"blocked","records":[],"haltReason":"secret missing"}\n' > "$SONGSMITH_TWO_SMITHS_STATE"
+            exit 78
+          fi
+          node --experimental-strip-types tools/songsmith-two-smiths-experiment.mjs
+
+      - name: Publish complete report in Actions summary and logs
+        if: always() && hashFiles('songsmith-two-smiths-report.md') != ''
+        run: |
+          cat songsmith-two-smiths-report.md >> "$GITHUB_STEP_SUMMARY"
+          cat songsmith-two-smiths-report.md
+
+      - name: Upload full report and checkpoint
+        if: always()
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
+        with:
+          name: songsmith-two-smiths-\${{ github.run_id }}
+          path: |
+            songsmith-two-smiths-report.md
+            songsmith-two-smiths-state.json
+          if-no-files-found: warn
+          retention-days: 30
