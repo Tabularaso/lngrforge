@@ -26,7 +26,6 @@ on:
           - qwen/qwen3.8-27b
           - @cf/zai-org/glm-4.7-flash
           - @cf/google/gemma-4-26b-a4b-it
-          - @cf/nvidia/nemotron-3-120b-a12b
           - nvidia/nemotron-3-ultra-550b-a55b:free
           - google/gemma-4-31b-it:free
           - google/gemma-4-26b-a4b-it:free
@@ -48,7 +47,7 @@ jobs:
       - name: Checkout pinned experiment source
         uses: actions/checkout@11bd71901bbe5b1630ceea73d27597364c9af683
         with:
-          ref: 65fbe42b1fdff59f379607854946eb1da653e4ef
+          ref: 6ad1fc424a779bf3f46ab1c9b28b27283d22a662
           persist-credentials: false
 
       - name: Select Node.js runtime
@@ -94,7 +93,7 @@ jobs:
           CLOUDFLARE_API_TOKEN: ${{ startsWith(inputs.model, '@cf/') && secrets.CLOUDFLARE_API_TOKEN || '' }}
           CLOUDFLARE_ACCOUNT_ID: ${{ startsWith(inputs.model, '@cf/') && secrets.CLOUDFLARE_ACCOUNT_ID || '' }}
           OPENROUTER_API_KEY: ${{ endsWith(inputs.model, ':free') && secrets.OPENROUTER_API_KEY || '' }}
-          SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: 65fbe42b1fdff59f379607854946eb1da653e4ef
+          SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: 6ad1fc424a779bf3f46ab1c9b28b27283d22a662
           SONGSMITH_TWO_SMITHS_REPORT: ${{ github.workspace }}/songsmith-two-smiths-report.md
           SONGSMITH_TWO_SMITHS_STATE: ${{ github.workspace }}/songsmith-two-smiths-state.json
           SONGSMITH_TWO_SMITHS_CASES: ${{ inputs.cases || 'A,B,C' }}
