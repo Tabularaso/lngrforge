@@ -58,7 +58,7 @@ jobs:
 
       - name: Restore prior experiment checkpoint
         env:
-          GITHUB_TOKEN: \${{ github.token }}
+          GITHUB_TOKEN: ${{ github.token }}
         run: |
           set +x
           api="$GITHUB_API_URL/repos/$GITHUB_REPOSITORY"
@@ -90,16 +90,16 @@ jobs:
       - name: Run isolated model experiment
         if: github.event_name == 'workflow_dispatch' || github.event_name == 'push'
         env:
-          GROQ_API_KEY: \${{ secrets.GROQ_API_KEY }}
+          GROQ_API_KEY: ${{ secrets.GROQ_API_KEY }}
           SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: abf40c4d3c8069674e51b8b3fdd39a7db0825649
-          SONGSMITH_TWO_SMITHS_REPORT: \${{ github.workspace }}/songsmith-two-smiths-report.md
-          SONGSMITH_TWO_SMITHS_STATE: \${{ github.workspace }}/songsmith-two-smiths-state.json
-          SONGSMITH_TWO_SMITHS_CASES: \${{ github.event_name == 'push' && 'A,B,C' || inputs.cases || 'A,B,C' }}
-          SONGSMITH_TWO_SMITHS_PHASE: \${{ github.event_name == 'push' && 'bard' || inputs.phase || 'bard' }}
-          SONGSMITH_TWO_SMITHS_MODEL: \${{ github.event_name == 'push' && 'openai/gpt-oss-120b' || inputs.model || 'openai/gpt-oss-120b' }}
+          SONGSMITH_TWO_SMITHS_REPORT: ${{ github.workspace }}/songsmith-two-smiths-report.md
+          SONGSMITH_TWO_SMITHS_STATE: ${{ github.workspace }}/songsmith-two-smiths-state.json
+          SONGSMITH_TWO_SMITHS_CASES: ${{ github.event_name == 'push' && 'A,B,C' || inputs.cases || 'A,B,C' }}
+          SONGSMITH_TWO_SMITHS_PHASE: ${{ github.event_name == 'push' && 'bard' || inputs.phase || 'bard' }}
+          SONGSMITH_TWO_SMITHS_MODEL: ${{ github.event_name == 'push' && 'openai/gpt-oss-120b' || inputs.model || 'openai/gpt-oss-120b' }}
         run: |
           set +x
-          if [ -z "\${GROQ_API_KEY:-}" ]; then
+          if [ -z "${GROQ_API_KEY:-}" ]; then
             printf '%s\n' '# Two Smiths experiment' '' '- Status: BLOCKED_SECRET_MISSING' '- No provider calls were made.' > "$SONGSMITH_TWO_SMITHS_REPORT"
             printf '{"schemaVersion":1,"phase":"blocked","records":[],"haltReason":"secret missing"}\n' > "$SONGSMITH_TWO_SMITHS_STATE"
             exit 78
@@ -116,7 +116,7 @@ jobs:
         if: always()
         uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02
         with:
-          name: songsmith-two-smiths-\${{ github.run_id }}
+          name: songsmith-two-smiths-${{ github.run_id }}
           path: |
             songsmith-two-smiths-report.md
             songsmith-two-smiths-state.json
