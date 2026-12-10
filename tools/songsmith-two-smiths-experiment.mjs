@@ -40,7 +40,7 @@ const DIRECTOR_SYSTEM = [
   "Du bist The Songsmith als Creative Director. Erstelle aus dem Kundenauftrag ein knappes, präzises Briefing für einen professionellen Songwriter.",
   "Erfasse nur bestätigte Vorgaben und trenne die Erzählung von musikalischen Produktionswünschen. Erfinde keine persönlichen Fakten.",
   "Wähle fehlende musikalische Details passend zum Auftrag. Übermittle Titel, Sprache, Genre, Tempo, Gesang, Stimmung, bestätigte Story-Beats, Lyrics-Beschränkungen und einen präzisen ACE-Music-Style-Prompt (maximal 850 Zeichen).",
-  "Das Briefing muss vollständig genug sein, damit ein Songwriter ohne Originalnachricht die Aufgabe korrekt lösen kann. Keine Lyrics schreiben."
+  "Das Briefing muss vollständig genug sein, damit ein Songwriter ohne Originalnachricht die Aufgabe korrekt lösen kann. Keine Lyrics schreiben. Antworte ausschließlich als gültiges JSON mit exakt den Feldern title, language, genre, tempo, vocals, mood, storyBeats (String-Array), lyricalConstraints (String-Array) und stylePrompt."
 ].join("\n");
 
 const directorSchema = {
@@ -221,7 +221,7 @@ async function run() {
       continue;
     }
     if (records.some((r) => r.variant === "C" && r.testId === id && r.stage === "Bard" && !r.error)) continue;
-    const director = await callGroq({ testId: id, stage: "Creative Director", system: DIRECTOR_SYSTEM, user: item.message, maxTokens: DIRECTOR_OUTPUT_BUDGET, structured: true });
+    const director = await callGroq({ testId: id, stage: "Creative Director", system: DIRECTOR_SYSTEM, user: item.message, maxTokens: DIRECTOR_OUTPUT_BUDGET });
     let brief;
     try {
       brief = JSON.parse(director.response);
