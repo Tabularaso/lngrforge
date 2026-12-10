@@ -24,7 +24,7 @@ on:
         options:
           - openai/gpt-oss-120b
           - qwen/qwen3.8-27b
-  # Temporary: run one Qwen case B on this isolated development branch.
+  # Temporary: run the remaining Qwen Bard screening cases A and C on this isolated development branch.
   push:
     branches:
       - feature/songsmith-awakening
@@ -94,7 +94,7 @@ jobs:
           SONGSMITH_TWO_SMITHS_SOURCE_COMMIT: 7afe7d4b9591cd7c168c7f6c66e5c6a1c4f66e8f
           SONGSMITH_TWO_SMITHS_REPORT: ${{ github.workspace }}/songsmith-two-smiths-report.md
           SONGSMITH_TWO_SMITHS_STATE: ${{ github.workspace }}/songsmith-two-smiths-state.json
-          SONGSMITH_TWO_SMITHS_CASES: ${{ github.event_name == 'push' && 'B' || inputs.cases || 'A,B,C' }}
+          SONGSMITH_TWO_SMITHS_CASES: ${{ github.event_name == 'push' && 'A,C' || inputs.cases || 'A,B,C' }}
           SONGSMITH_TWO_SMITHS_PHASE: ${{ github.event_name == 'push' && 'bard' || inputs.phase || 'bard' }}
           SONGSMITH_TWO_SMITHS_MODEL: ${{ github.event_name == 'push' && 'qwen/qwen3.8-27b' || inputs.model || 'openai/gpt-oss-120b' }}
         run: |
