@@ -24,12 +24,6 @@ on:
         options:
           - openai/gpt-oss-120b
           - qwen/qwen3.8-27b
-  # Temporary: run the remaining Qwen Bard screening cases A and C on this isolated development branch.
-  push:
-    branches:
-      - feature/songsmith-awakening
-    paths:
-      - .github/workflows/songsmith-two-smiths.yml
 
 permissions:
   contents: read
